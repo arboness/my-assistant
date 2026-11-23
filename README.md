@@ -1,0 +1,181 @@
+# My Assistant
+
+Asistente personal de IA en español al que se le habla desde el navegador. Por ahora entiende
+**tres tareas**:
+
+| Tarea | Ejemplo |
+| --- | --- |
+| ✉️ Enviar correo | «envía un correo a laura sobre la reunión diciendo que se retrasa» |
+| 📅 Añadir evento al calendario | «añade al calendario dentista mañana a las cinco» |
+| 💬 Mandar WhatsApp | «manda un whatsapp a mamá diciendo que llego tarde» |
+
+El asistente **no ejecuta la acción**: identifica la tarea, extrae los datos (destinatario,
+asunto, fecha…) y muestra una tarjeta con botones **Confirmar / Cancelar**. La ejecución real
+(Gmail, Google Calendar, WhatsApp) llegará en el Proyecto III.
+
+```text
+                         ┌─► sklearn: predice la tarea (siempre, queda registrada)
+navegador ──► /api/chat ─┤
+                         └─► borde IA ─┬─ Groq: CLASIFICA la tarea + extrae campos ────┐
+                                       └─ mock / fallo: tarea de sklearn + regex ──────┴─► propuesta
+                                                                                            │
+navegador ◄── /api/confirm ◄──────────────── usuario pulsa Confirmar / Cancelar ◄───────────┘
+```
+
+## 1. Dominio y datos
+
+- **Dominio:** asistentes conversacionales / comprensión del lenguaje natural (NLU) en español.
+- **Motivación:** clasificar órdenes de voz/texto en acciones concretas es el primer paso de
+  cualquier asistente; el producto final (Proyecto III) ejecutará esas acciones con confirmación.
+- **Dataset:** [Amazon MASSIVE](https://github.com/alexa/massive) (locale `es-ES`), 16 521 frases
+  etiquetadas con 60 intenciones. **Licencia CC BY 4.0.**
+  Cita: FitzGerald et al., *MASSIVE: A 1M-Example Multilingual Natural Language Understanding
+  Dataset with 51 Typologically-Diverse Languages*, 2022.
+- **Mapeo de etiquetas** (`src/my_assistant/data/dataset.py`):
+
+  | MASSIVE | Asistente |
+  | --- | --- |
+  | `email_sendemail` | `send_email` |
+  | `calendar_set` | `create_event` |
+  | frases que mencionan WhatsApp | `send_whatsapp` |
+  | resto (59 intenciones) | `other` |
+
+- **Datos sintéticos:** MASSIVE no tiene intención de mensajería instantánea, así que se generan
+  600 frases de WhatsApp con plantillas (semilla 42, reparto 70/15/15). Es una limitación conocida:
+  en el III se sustituirán/ampliarán con frases reales recogidas en la app.
+
+Solo se versiona `data/raw/es-ES.jsonl`; para el resto de idiomas descarga MASSIVE y copia los
+`.jsonl` en `data/raw/`.
+
+## 2. Estructura
+
+```text
+my-assistant/
+├── data/
+│   ├── raw/              # MASSIVE original (solo es-ES versionado)
+│   ├── clean/            # salida del notebook de EDA
+│   └── processed/        # dataset del asistente (generado por `prepare`, no versionado)
+├── jupyter/              # EDA y prototipo del modelo
+├── models/               # intent_classifier.joblib (versionado, ~2 MB)
+├── reports/              # metrics.json generado por `train`
+├── logs/                 # logs rotativos (no versionado)
+├── src/my_assistant/
+│   ├── config.py         # settings desde .env
+│   ├── logging_conf.py
+│   ├── labels.py         # etiquetas y mapeo MASSIVE -> asistente
+│   ├── cli.py            # prepare | train | predict | serve
+│   ├── data/dataset.py   # carga, limpieza, mapeo y datos sintéticos
+│   ├── model/train.py    # TF-IDF + LogisticRegression, selección de C, métricas
+│   ├── model/predict.py  # carga joblib + inferencia con umbral de confianza
+│   ├── ai/client.py      # borde IA tipado: Mock / Groq / Fallback
+│   ├── assistant/service.py  # orquestación + acciones pendientes de confirmar
+│   └── api/              # FastAPI + chat web (static/index.html)
+├── tests/                # pytest (unitarios + integración marcada)
+└── .github/workflows/    # CI (GitHub Actions)
+```
+
+El núcleo (`data`, `model`, `ai`, `assistant`) no depende de la web: la API es una capa fina
+que se puede sustituir o ampliar en el III sin reescribir nada.
+
+## 3. Instalación
+
+```powershell
+uv sync                     # o: pip install -r requirements.txt && pip install -e .
+copy .env.example .env      # AI_PROVIDER=mock por defecto
+```
+
+## 4. Pipeline
+
+```powershell
+uv run my-assistant prepare                 # raw -> data/processed/assistant_dataset.csv
+uv run my-assistant train                   # entrena, guarda models/ y reports/metrics.json
+uv run my-assistant predict "manda un whatsapp a juan que llego tarde"
+uv run my-assistant serve                   # http://127.0.0.1:8000
+```
+
+Todos los pasos escriben logs en consola y en `logs/my_assistant.log`.
+
+## 5. Modelo scikit-learn
+
+- `TfidfVectorizer(strip_accents="unicode", ngram_range=(1,2), sublinear_tf=True)` +
+  `LogisticRegression(class_weight="balanced")`.
+- Particiones oficiales de MASSIVE (train/dev/test). `C` se elige en dev entre {1, 3, 10, 30};
+  se reentrena en train+dev y se evalúa en test.
+- Persistencia con `joblib` en `models/intent_classifier.joblib`.
+- Si la probabilidad máxima < `CONFIDENCE_THRESHOLD` (0.5) la frase se trata como `other`.
+
+**Métricas en test** (2 960 frases, `reports/metrics.json`): accuracy **0.966**, F1 macro **0.920**.
+
+| Clase | Precisión | Recall | F1 | Soporte |
+| --- | --- | --- | --- | --- |
+| send_email | 0.817 | 0.920 | 0.866 | 112 |
+| create_event | 0.814 | 0.880 | 0.846 | 209 |
+| send_whatsapp | 0.978 | 1.000 | 0.989 | 91 |
+| other | 0.986 | 0.974 | 0.980 | 2548 |
+
+El F1 casi perfecto de `send_whatsapp` está inflado por venir de plantillas sintéticas.
+
+## 6. Borde IA (Groq)
+
+Con `AI_PROVIDER=groq`, **el LLM de Groq clasifica cada mensaje** y, en la
+misma llamada, extrae los campos en JSON: `to/subject/body` (correo), `title/date/time` (evento)
+o `to/message` (WhatsApp). Así entiende variantes que sklearn no ha visto al entrenar
+(«wasa», «guasap», faltas de ortografía…).
+
+El modelo sklearn se ejecuta **siempre**:
+
+- con un LLM, su predicción se devuelve (`sklearn_intent`, `sklearn_confidence`) y las
+  discrepancias con el LLM quedan en los logs, para medirlas y reentrenar en el III;
+- en modo `mock` o si el LLM falla, **es sklearn quien decide la tarea** y el mock extrae los campos.
+
+La respuesta de `/api/chat` indica quién decidió en `intent_source` (`groq` o `sklearn`).
+Ambos modos cumplen el contrato tipado `AIClient` (`analyze(text, fallback_intent)` y
+`extract(task, text)`, en `src/my_assistant/ai/client.py`).
+
+| `AI_PROVIDER` | Proveedor | Tarea / API | Modelo por defecto | Variables |
+| --- | --- | --- | --- | --- |
+| `mock` | Reglas/regex locales, sin red. **Es el que corre en tests y CI.** | — | — | — |
+| `groq` | [Groq](https://console.groq.com) (SDK `groq`) | Chat completions con `response_format={"type": "json_object"}` | `qwen/qwen3.8-27b` | `GROQ_API_KEY`, `GROQ_MODEL` |
+
+**Robustez:** si falta la clave se usa el mock. Si el proveedor falla (red, cuota, JSON
+inválido o una tarea desconocida), se registra un warning y esa petición la resuelven sklearn
+(tarea) y el mock (campos) mediante `FallbackAIClient`.
+`AI_TIMEOUT` limita cada llamada.
+
+Para usar Groq, en `.env`:
+
+```dotenv
+AI_PROVIDER=groq
+GROQ_API_KEY=gsk_...
+```
+
+## 7. Tests
+
+```powershell
+uv run pytest                   # todo
+uv run pytest -m integration    # solo integración (usa el modelo real entrenado)
+```
+
+Cubren: mapeo de etiquetas y datos sintéticos, entrenamiento/persistencia/carga/inferencia
+del modelo sklearn (con un modelo pequeño de fixture), cliente mock, cliente Groq con un
+cliente falso (clasificación, parseo, modo JSON, errores, fallback), lectura de la clave de Groq desde el
+entorno y la API (chat, confirmación, validación). Ningún test hace llamadas de red.
+
+## 8. Integración continua
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada push a `main`/`master`
+y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
+
+1. **tests**: `uv sync --locked`, tests unitarios y test de integración con el modelo versionado.
+2. **pipeline**: `prepare → train → predict` desde cero, comprueba que el F1 macro en test sea
+   ≥ 0.85, repite el test de integración con el modelo reentrenado y sube modelo + métricas
+   como artefacto de la ejecución.
+
+## 9. Qué se amplía en el Proyecto III
+
+- Ejecución real de las acciones tras confirmar (Gmail API, Google Calendar API, WhatsApp
+  Business API / enlaces `wa.me`), edición de campos en la tarjeta antes de confirmar.
+- Persistencia de acciones pendientes (hoy en memoria) y autenticación.
+- Docker y despliegue; ampliar el CI con lint y despliegue continuo.
+- Monitorización (latencia, distribución de intenciones, tasa de confirmación) y recogida de
+  frases reales para reentrenar.
