@@ -8,3 +8,18 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secretos
+.env
+
+# Datos: solo se versiona el locale usado (es-ES); el resto de MASSIVE se descarga
+data/raw/*
+!data/raw/es-ES.jsonl
+data/processed/
+
+# Artefactos generados
+logs/
+.pytest_cache/
+
+# Configuración local de Claude Code (preview)
+.claude/

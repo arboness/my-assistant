@@ -1,13 +1,22 @@
 [project]
 name = "my-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "Asistente de IA que propone enviar correos, crear eventos y mandar WhatsApps (sklearn + Groq)"
 readme = "README.md"
 authors = [
     { name = "Rodrigo Arbones V", email = "120335790+arboness@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "fastapi>=0.165.0",
+    "groq>=1.7.0",
+    "ipykernel>=7.4.0",
+    "joblib>=1.6.0",
+    "pandas>=3.1.1",
+    "python-dotenv>=1.2.4",
+    "scikit-learn>=1.9.1",
+    "uvicorn[standard]>=0.54.0",
+]
 
 [project.scripts]
 my-assistant = "my_assistant:main"
@@ -15,3 +24,13 @@ my-assistant = "my_assistant:main"
 [build-system]
 requires = ["uv_build>=0.12.9,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: tests que usan el modelo real entrenado"]

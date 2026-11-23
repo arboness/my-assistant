@@ -1,0 +1,13 @@
+# Dependencias de ejecución (fuente de verdad: pyproject.toml + uv.lock)
+scikit-learn>=1.9.1
+pandas>=3.1.1
+joblib>=1.6.0
+groq>=1.7.0
+python-dotenv>=1.2.4
+fastapi>=0.165.0
+uvicorn[standard]>=0.54.0
+# Desarrollo / tests
+pytest>=9.2.0
+httpx>=0.28.1
+# Notebooks de EDA
+ipykernel>=7.4.0

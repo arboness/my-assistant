@@ -1,0 +1,87 @@
+"""Configuración centralizada (variables de entorno + rutas del proyecto)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+def _path_env(name: str, default: Path) -> Path:
+    """Lee una ruta de una variable de entorno.
+
+    Args:
+        name: Nombre de la variable.
+        default: Ruta a usar si la variable no existe o está vacía.
+
+    Returns:
+        La ruta configurada o ``default``.
+    """
+    value = os.getenv(name)
+    return Path(value) if value else default
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Ajustes de la aplicación. Cada campo se lee del entorno (``.env``) al instanciar."""
+
+    # Datos
+    raw_data_path: Path = field(
+        default_factory=lambda: _path_env("RAW_DATA_PATH", PROJECT_ROOT / "data" / "raw" / "es-ES.jsonl")
+    )
+    processed_data_path: Path = field(
+        default_factory=lambda: _path_env(
+            "PROCESSED_DATA_PATH", PROJECT_ROOT / "data" / "processed" / "assistant_dataset.csv"
+        )
+    )
+    # Modelo sklearn
+    model_path: Path = field(
+        default_factory=lambda: _path_env("MODEL_PATH", PROJECT_ROOT / "models" / "intent_classifier.joblib")
+    )
+    metrics_path: Path = field(
+        default_factory=lambda: _path_env("METRICS_PATH", PROJECT_ROOT / "reports" / "metrics.json")
+    )
+    confidence_threshold: float = field(
+        default_factory=lambda: float(os.getenv("CONFIDENCE_THRESHOLD") or "0.5")
+    )
+    # Borde IA: mock | groq
+    ai_provider: str = field(default_factory=lambda: (os.getenv("AI_PROVIDER") or "mock"))
+    ai_timeout: float = field(
+        default_factory=lambda: float(os.getenv("AI_TIMEOUT") or "30")
+    )
+    # Groq
+    groq_api_key: str | None = field(default_factory=lambda: os.getenv("GROQ_API_KEY"))
+    groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL") or "qwen/qwen3.8-27b")
+ 
+    # Logs
+    log_level: str = field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").upper())
+    log_dir: Path = field(default_factory=lambda: _path_env("LOG_DIR", PROJECT_ROOT / "logs"))
+
+    @property
+    def ai_token(self) -> str | None:
+        """Clave del proveedor de IA activo (``None`` para ``mock``)."""
+        return {"groq": self.groq_api_key}.get(
+            self.ai_provider
+        )
+
+    @property
+    def ai_model(self) -> str:
+        """Id del modelo del proveedor de IA activo (cadena vacía para ``mock``)."""
+        return {"groq": self.groq_model}.get(
+            self.ai_provider, ""
+        )
+
+
+def get_settings() -> Settings:
+    """Construye los ajustes leyendo el entorno en este momento.
+
+    Returns:
+        Una instancia nueva de ``Settings``.
+    """
+    return Settings()
