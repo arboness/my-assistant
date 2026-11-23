@@ -1,0 +1,54 @@
+{
+  "trained_at": "2026-11-23T11:33:07+00:00",
+  "sklearn_version": "1.9.1",
+  "best_C": 30.0,
+  "dev_f1_macro": 0.9366,
+  "sizes": {
+    "train": 11491,
+    "dev": 2041,
+    "test": 2960
+  },
+  "test": {
+    "accuracy": 0.9659,
+    "f1_macro": 0.9202,
+    "report": {
+      "send_email": {
+        "precision": 0.8174603174603174,
+        "recall": 0.9196428571428571,
+        "f1-score": 0.865546218487395,
+        "support": 112.0
+      },
+      "create_event": {
+        "precision": 0.8141592920353983,
+        "recall": 0.8803827751196173,
+        "f1-score": 0.8459770114942529,
+        "support": 209.0
+      },
+      "send_whatsapp": {
+        "precision": 0.978494623655914,
+        "recall": 1.0,
+        "f1-score": 0.9891304347826086,
+        "support": 91.0
+      },
+      "other": {
+        "precision": 0.9864811133200795,
+        "recall": 0.9737048665620094,
+        "f1-score": 0.9800513529527948,
+        "support": 2548.0
+      },
+      "accuracy": 0.9658783783783784,
+      "macro avg": {
+        "precision": 0.8991488366179273,
+        "recall": 0.9434326247061209,
+        "f1-score": 0.9201762544292629,
+        "support": 2960.0
+      },
+      "weighted avg": {
+        "precision": 0.9676728834740556,
+        "recall": 0.9658783783783784,
+        "f1-score": 0.9665311110681841,
+        "support": 2960.0
+      }
+    }
+  }
+}
