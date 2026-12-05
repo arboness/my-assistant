@@ -44,17 +44,25 @@ navegador ◄── /api/confirm ◄──────────────�
   600 frases de WhatsApp con plantillas (semilla 42, reparto 70/15/15). Es una limitación conocida:
   en el III se sustituirán/ampliarán con frases reales recogidas en la app.
 
-Solo se versiona `data/raw/es-ES.jsonl`; para el resto de idiomas descarga MASSIVE y copia los
-`.jsonl` en `data/raw/`.
+**Los datos no se versionan.** `my-assistant download` baja el tarball oficial de MASSIVE 1.1
+(`amazon-massive-nlu-dataset.s3.amazonaws.com`, ~40 MB), extrae solo `es-ES.jsonl` en `data/raw/`
+y comprueba su SHA-256 (`310462a7…c4a5`). Si el fichero ya está y es correcto, no descarga nada.
+El notebook de EDA genera `data/clean/es-ES.jsonl`, que tampoco se versiona.
+
+- **Test set real** (`data/real/real_test.csv`): frases escritas por personas, no por plantillas,
+  para medir el modelo sin el sesgo de los datos sintéticos. Solo se usa para evaluar; ver
+  [`data/real/README.md`](data/real/README.md).
 
 ## 2. Estructura
 
 ```text
 my-assistant/
 ├── data/
-│   ├── raw/              # MASSIVE original (solo es-ES versionado)
-│   ├── clean/            # salida del notebook de EDA
-│   └── processed/        # dataset del asistente (generado por `prepare`, no versionado)
+│   ├── raw/              # MASSIVE es-ES (descargado con `download`, no versionado)
+│   ├── clean/            # salida del notebook de EDA (no versionado)
+│   ├── processed/        # dataset del asistente (generado por `prepare`, no versionado)
+│   ├── real/             # test set de frases reales escritas por personas (versionado)
+│   └── app/              # assistant.db: SQLite de la app (no versionado)
 ├── jupyter/              # EDA y prototipo del modelo
 ├── models/               # intent_classifier.joblib (versionado, ~2 MB)
 ├── reports/              # metrics.json generado por `train`
@@ -63,18 +71,20 @@ my-assistant/
 │   ├── config.py         # settings desde .env
 │   ├── logging_conf.py
 │   ├── labels.py         # etiquetas y mapeo MASSIVE -> asistente
-│   ├── cli.py            # prepare | train | predict | serve
+│   ├── cli.py            # download | prepare | train | predict | serve
+│   ├── data/download.py  # descarga de MASSIVE con verificación SHA-256
 │   ├── data/dataset.py   # carga, limpieza, mapeo y datos sintéticos
 │   ├── model/train.py    # TF-IDF + LogisticRegression, selección de C, métricas
 │   ├── model/predict.py  # carga joblib + inferencia con umbral de confianza
 │   ├── ai/client.py      # borde IA tipado: Mock / Groq / Fallback
 │   ├── assistant/service.py  # orquestación + acciones pendientes de confirmar
+│   ├── storage/repository.py # SQLite: interacciones y acciones
 │   └── api/              # FastAPI + chat web (static/index.html)
 ├── tests/                # pytest (unitarios + integración marcada)
 └── .github/workflows/    # CI (GitHub Actions)
 ```
 
-El núcleo (`data`, `model`, `ai`, `assistant`) no depende de la web: la API es una capa fina
+El núcleo (`data`, `model`, `ai`, `assistant`, `storage`) no depende de la web: la API es una capa fina
 que se puede sustituir o ampliar en el III sin reescribir nada.
 
 ## 3. Instalación
@@ -87,6 +97,7 @@ copy .env.example .env      # AI_PROVIDER=mock por defecto
 ## 4. Pipeline
 
 ```powershell
+uv run my-assistant download                # MASSIVE es-ES -> data/raw/ (verifica SHA-256)
 uv run my-assistant prepare                 # raw -> data/processed/assistant_dataset.csv
 uv run my-assistant train                   # entrena, guarda models/ y reports/metrics.json
 uv run my-assistant predict "manda un whatsapp a juan que llego tarde"
@@ -94,6 +105,17 @@ uv run my-assistant serve                   # http://127.0.0.1:8000
 ```
 
 Todos los pasos escriben logs en consola y en `logs/my_assistant.log`.
+
+### Persistencia (SQLite)
+
+La app guarda en `data/app/assistant.db` (`DB_PATH`) dos tablas:
+
+| Tabla | Qué guarda | Para qué |
+| --- | --- | --- |
+| `interactions` | Texto, tarea y confianza de sklearn, tarea final, quién decidió, si el LLM falló (`fallback`) y latencia | Monitorización (dashboard) y análisis de discrepancias sklearn ↔ LLM |
+| `actions` | Tarea, campos y estado (`pending` → `confirmed` / `cancelled` / `expired`) | Las acciones pendientes sobreviven a reinicios y caducan a los `PENDING_TTL_MINUTES` (30). Las confirmadas son frases etiquetadas por una persona, que sirven para reentrenar |
+
+`/api/confirm` devuelve **410** si la acción caducó y **404** si no existe o ya se resolvió.
 
 ## 5. Modelo scikit-learn
 
@@ -159,7 +181,10 @@ uv run pytest -m integration    # solo integración (usa el modelo real entrenad
 Cubren: mapeo de etiquetas y datos sintéticos, entrenamiento/persistencia/carga/inferencia
 del modelo sklearn (con un modelo pequeño de fixture), cliente mock, cliente Groq con un
 cliente falso (clasificación, parseo, modo JSON, errores, fallback), lectura de la clave de Groq desde el
-entorno y la API (chat, confirmación, validación). Ningún test hace llamadas de red.
+entorno, descarga de MASSIVE con un tarball falso (checksum, idempotencia, errores), repositorio
+SQLite (ciclo de vida y caducidad de acciones, persistencia entre reinicios, frases etiquetadas) y la
+API (chat, confirmación, 404/410, validación, registro de fallback del LLM). Ningún test hace
+llamadas de red.
 
 ## 8. Integración continua
 
@@ -167,7 +192,7 @@ entorno y la API (chat, confirmación, validación). Ningún test hace llamadas 
 y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
 
 1. **tests**: `uv sync --locked`, tests unitarios y test de integración con el modelo versionado.
-2. **pipeline**: `prepare → train → predict` desde cero, comprueba que el F1 macro en test sea
+2. **pipeline**: `download → prepare → train → predict` desde cero (MASSIVE se cachea entre ejecuciones), comprueba que el F1 macro en test sea
    ≥ 0.85, repite el test de integración con el modelo reentrenado y sube modelo + métricas
    como artefacto de la ejecución.
 
@@ -175,7 +200,7 @@ y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
 
 - Ejecución real de las acciones tras confirmar (Gmail API, Google Calendar API, WhatsApp
   Business API / enlaces `wa.me`), edición de campos en la tarjeta antes de confirmar.
-- Persistencia de acciones pendientes (hoy en memoria) y autenticación.
+- Autenticación.
 - Docker y despliegue; ampliar el CI con lint y despliegue continuo.
 - Monitorización (latencia, distribución de intenciones, tasa de confirmación) y recogida de
   frases reales para reentrenar.
