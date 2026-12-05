@@ -12,10 +12,12 @@ wheels/
 # Secretos
 .env
 
-# Datos: solo se versiona el locale usado (es-ES); el resto de MASSIVE se descarga
-data/raw/*
-!data/raw/es-ES.jsonl
+# Datos: MASSIVE no se versiona (se baja con `my-assistant download`); data/real/ sí
+data/raw/
+data/clean/
 data/processed/
+# Base de datos SQLite de la app (interacciones y acciones)
+data/app/
 
 # Artefactos generados
 logs/
