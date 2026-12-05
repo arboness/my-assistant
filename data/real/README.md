@@ -1,0 +1,36 @@
+# Test set real
+
+Frases **escritas por personas** (no generadas con plantillas ni con un LLM) para medir el modelo
+de forma honesta. Las frases de WhatsApp de entrenamiento son sintéticas, así que su F1 en el test
+de MASSIVE está inflado; este fichero da una medida sin ese sesgo.
+
+**Este conjunto nunca se usa para entrenar**, solo para evaluar.
+
+## Formato (`real_test.csv`)
+
+| Columna | Contenido |
+| --- | --- |
+| `text` | La frase tal cual la escribiría alguien al asistente (con sus faltas, jerga, abreviaturas…) |
+| `label` | `send_email`, `create_event`, `send_whatsapp` u `other` |
+| `author` | Iniciales o alias de quien la escribió (para ver la variedad de autores, sin datos personales) |
+
+Ejemplo de filas:
+
+```csv
+text,label,author
+oye mándale un wasap a mi madre q llego tarde,send_whatsapp,RA
+apúntame el dentista el jueves a las 5,create_event,RA
+qué tiempo va a hacer mañana,other,RA
+```
+
+## Cómo recogerlas
+
+- Unas 100–150 frases repartidas entre las cuatro clases, con al menos 30 de `send_whatsapp`.
+- Varios autores: pide a compañeros, amigos y familia que escriban cómo se lo pedirían al asistente,
+  **sin enseñarles ejemplos** para no condicionar cómo lo dicen.
+- Incluye frases de `other` que se parezcan a las tareas («¿tengo correos nuevos?», «borra el evento
+  de mañana») porque son las difíciles.
+- Si una frase se presta a dudas, pon la etiqueta que esperaría quien la escribió.
+
+Además de este fichero, cada acción que un usuario **confirma** en la app queda guardada en SQLite
+como frase etiquetada por una persona; esas sí se usan para reentrenar.
