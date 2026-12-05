@@ -1,4 +1,4 @@
-"""CLI del pipeline: prepare -> train -> predict / serve."""
+"""CLI del pipeline: download -> prepare -> train -> predict / serve."""
 
 from __future__ import annotations
 
@@ -11,6 +11,22 @@ from my_assistant.config import Settings, get_settings
 from my_assistant.logging_conf import setup_logging
 
 logger = logging.getLogger("my_assistant.cli")
+
+
+def cmd_download(args: argparse.Namespace, settings: Settings) -> int:
+    """Descarga MASSIVE (es-ES) en ``settings.raw_data_path`` y verifica su SHA-256.
+
+    Args:
+        args: Argumentos (``force``).
+        settings: Ajustes con la ruta de los datos en bruto.
+
+    Returns:
+        Código de salida (0 si todo va bien).
+    """
+    from my_assistant.data.download import download_massive
+
+    download_massive(settings.raw_data_path, force=args.force)
+    return 0
 
 
 def cmd_prepare(args: argparse.Namespace, settings: Settings) -> int:
@@ -89,13 +105,17 @@ def cmd_serve(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Define los subcomandos ``prepare``, ``train``, ``predict`` y ``serve``.
+    """Define los subcomandos ``download``, ``prepare``, ``train``, ``predict`` y ``serve``.
 
     Returns:
         El parser de argumentos.
     """
     parser = argparse.ArgumentParser(prog="my-assistant", description="Asistente: correo, calendario y WhatsApp")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("download", help="Descarga MASSIVE es-ES en data/raw/ (verifica SHA-256)")
+    p.add_argument("--force", action="store_true", help="Descargar aunque ya exista")
+    p.set_defaults(func=cmd_download)
 
     p = sub.add_parser("prepare", help="raw MASSIVE -> data/processed/assistant_dataset.csv")
     p.add_argument("--n-synthetic", type=int, default=600)
@@ -123,14 +143,14 @@ def main(argv: list[str] | None = None) -> int:
         argv: Argumentos (por defecto ``sys.argv[1:]``).
 
     Returns:
-        Código de salida: 0 si va bien, 1 si falta un fichero o hay un error de configuración.
+        Código de salida: 0 si va bien, 1 si falta un fichero, falla la red o hay un error de configuración.
     """
     args = build_parser().parse_args(argv)
     settings = get_settings()
     setup_logging(settings.log_level, settings.log_dir)
     try:
         return args.func(args, settings)
-    except (FileNotFoundError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         logger.error("%s", exc)
         return 1
 
