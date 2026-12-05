@@ -37,7 +37,7 @@ jobs:
         run: uv run pytest -m integration -v
 
   pipeline:
-    name: Pipeline reproducible (prepare → train → predict)
+    name: Pipeline reproducible (download → prepare → train → predict)
     runs-on: ubuntu-latest
     needs: tests
     steps:
@@ -52,6 +52,16 @@ jobs:
         run: |
           uv python install
           uv sync --locked
+
+      # MASSIVE no está versionado: se descarga (con caché entre ejecuciones) y se verifica su SHA-256
+      - name: Caché de MASSIVE (es-ES)
+        uses: actions/cache@v4
+        with:
+          path: data/raw/es-ES.jsonl
+          key: massive-1.1-es-ES-310462a79fa1
+
+      - name: Descargar datos
+        run: uv run my-assistant download
 
       - name: Preparar datos
         run: uv run my-assistant prepare
