@@ -59,6 +59,14 @@ class Settings:
     groq_api_key: str | None = field(default_factory=lambda: os.getenv("GROQ_API_KEY"))
     groq_model: str = field(default_factory=lambda: os.getenv("GROQ_MODEL") or "qwen/qwen3.8-27b")
  
+    # Persistencia (SQLite): interacciones y acciones pendientes de confirmar
+    db_path: Path = field(
+        default_factory=lambda: _path_env("DB_PATH", PROJECT_ROOT / "data" / "app" / "assistant.db")
+    )
+    pending_ttl_minutes: float = field(
+        default_factory=lambda: float(os.getenv("PENDING_TTL_MINUTES") or "30")
+    )
+
     # Logs
     log_level: str = field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").upper())
     log_dir: Path = field(default_factory=lambda: _path_env("LOG_DIR", PROJECT_ROOT / "logs"))

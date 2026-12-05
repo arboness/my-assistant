@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -15,6 +16,7 @@ from my_assistant.assistant.service import AssistantService
 from my_assistant.config import Settings, get_settings
 from my_assistant.logging_conf import setup_logging
 from my_assistant.model.predict import IntentClassifier
+from my_assistant.storage import ActionExpiredError, Repository
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
@@ -34,7 +36,7 @@ class ConfirmRequest(BaseModel):
 
 
 def build_service(settings: Settings) -> AssistantService:
-    """Carga el modelo sklearn y el cliente de IA configurados.
+    """Carga el modelo sklearn, el cliente de IA y la base de datos configurados.
 
     Args:
         settings: Ajustes de la aplicación.
@@ -45,7 +47,11 @@ def build_service(settings: Settings) -> AssistantService:
     classifier = IntentClassifier.load(settings.model_path, settings.confidence_threshold)
     ai_client = build_ai_client(settings.ai_provider, settings.ai_token, settings.ai_model, settings.ai_timeout)
     logger.info("Proveedor IA: %s (%s)", ai_client.name, settings.ai_model or "-")
-    return AssistantService(classifier, ai_client)
+    repository = Repository(settings.db_path)
+    logger.info("Base de datos: %s", settings.db_path)
+    return AssistantService(
+        classifier, ai_client, repository, pending_ttl=timedelta(minutes=settings.pending_ttl_minutes)
+    )
 
 
 def create_app(service: AssistantService | None = None, settings: Settings | None = None) -> FastAPI:
@@ -83,9 +89,14 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
 
     @app.post("/api/confirm")
     def confirm(req: ConfirmRequest) -> dict:
-        """Confirma o cancela una acción pendiente. Devuelve 404 si no existe o ya se resolvió."""
+        """Confirma o cancela una acción pendiente.
+
+        Devuelve 410 si la acción caducó y 404 si no existe o ya se resolvió.
+        """
         try:
             return svc.resolve(req.action_id, req.confirmed)
+        except ActionExpiredError:
+            raise HTTPException(status_code=410, detail="La acción ha caducado; vuelve a pedirla")
         except KeyError:
             raise HTTPException(status_code=404, detail="Acción no encontrada o ya resuelta")
 

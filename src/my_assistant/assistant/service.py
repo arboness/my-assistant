@@ -6,7 +6,9 @@ Flujo de cada mensaje:
 2. El cliente de IA analiza el mensaje:
    * con Groq, **el LLM clasifica la tarea** y extrae sus campos;
    * con el mock, o si el LLM falla, se usa la tarea de sklearn y los campos por regex.
-3. Si la tarea es accionable se crea una acción pendiente de confirmar.
+3. Cada mensaje queda registrado en SQLite (``interactions``) para la monitorización.
+4. Si la tarea es accionable se guarda una acción pendiente de confirmar (``actions``), que
+   caduca pasado un tiempo. Las acciones confirmadas son frases etiquetadas por una persona.
 
 El asistente NO ejecuta ninguna acción: solo propone la tarea y espera la confirmación
 del usuario. La ejecución real (Gmail, Google Calendar, WhatsApp) llegará en el Proyecto III.
@@ -15,12 +17,14 @@ del usuario. La ejecución real (Gmail, Google Calendar, WhatsApp) llegará en e
 from __future__ import annotations
 
 import logging
-import uuid
+import time
 from dataclasses import asdict, dataclass, field
+from datetime import timedelta
 
 from my_assistant.ai.client import AIClient
 from my_assistant.labels import ACTIONABLE, CREATE_EVENT, LABEL_DESCRIPTIONS, SEND_EMAIL, SEND_WHATSAPP
 from my_assistant.model.predict import IntentClassifier
+from my_assistant.storage import Repository
 
 logger = logging.getLogger(__name__)
 
@@ -91,18 +95,27 @@ def _summary(intent: str, f: dict[str, str]) -> str:
 
 
 class AssistantService:
-    """Une el clasificador sklearn y el cliente de IA, y guarda las acciones pendientes."""
+    """Une el clasificador sklearn y el cliente de IA, y persiste interacciones y acciones."""
 
-    def __init__(self, classifier: IntentClassifier, ai_client: AIClient) -> None:
+    def __init__(
+        self,
+        classifier: IntentClassifier,
+        ai_client: AIClient,
+        repository: Repository | None = None,
+        pending_ttl: timedelta = timedelta(minutes=30),
+    ) -> None:
         """Crea el servicio.
 
         Args:
             classifier: Clasificador de intención sklearn.
             ai_client: Cliente de IA; si es un LLM, clasifica cada mensaje y extrae los campos.
+            repository: Repositorio SQLite; si es ``None`` se usa una base de datos en memoria.
+            pending_ttl: Tiempo durante el que una acción pendiente se puede confirmar.
         """
         self.classifier = classifier
         self.ai_client = ai_client
-        self._pending: dict[str, dict] = {}
+        self.repository = repository or Repository(":memory:")
+        self.pending_ttl = pending_ttl
 
     def handle(self, text: str) -> AssistantReply:
         """Procesa un mensaje: decide la tarea, extrae los campos y crea una acción pendiente.
@@ -113,8 +126,10 @@ class AssistantService:
         Returns:
             La propuesta (con ``action_id``) si la tarea es accionable, o un mensaje de ayuda si no.
         """
+        start = time.perf_counter()
         pred = self.classifier.predict(text)
         analysis = self.ai_client.analyze(text, pred.label)
+        latency_ms = (time.perf_counter() - start) * 1000
         logger.info(
             "Tarea=%s (decide %s) | sklearn=%s conf=%.3f | texto=%r",
             analysis.intent, analysis.source, pred.label, pred.confidence, text,
@@ -132,11 +147,23 @@ class AssistantService:
             needs_confirmation=False,
             provider=self.ai_client.name,
         )
+        interaction_id = self.repository.log_interaction(
+            text=text,
+            sklearn_intent=pred.label,
+            sklearn_confidence=pred.confidence,
+            intent=analysis.intent,
+            intent_source=analysis.source,
+            provider=self.ai_client.name,
+            # Con un LLM configurado, que decida sklearn significa que el LLM falló.
+            fallback=self.ai_client.name != "mock" and analysis.source == "sklearn",
+            latency_ms=latency_ms,
+        )
         if analysis.intent not in ACTIONABLE:
             return reply
 
-        action_id = uuid.uuid4().hex
-        self._pending[action_id] = {"intent": analysis.intent, "fields": analysis.fields, "text": text}
+        action_id = self.repository.create_action(
+            intent=analysis.intent, fields=analysis.fields, ttl=self.pending_ttl, interaction_id=interaction_id
+        )
         reply.reply = _summary(analysis.intent, analysis.fields)
         reply.needs_confirmation = True
         reply.fields = analysis.fields
@@ -154,11 +181,10 @@ class AssistantService:
             Diccionario con ``status`` (``confirmed``/``cancelled``), ``intent`` y ``reply``.
 
         Raises:
+            ActionExpiredError: Si la acción caducó antes de resolverse.
             KeyError: Si la acción no existe o ya se resolvió.
         """
-        action = self._pending.pop(action_id, None)
-        if action is None:
-            raise KeyError(action_id)
+        action = self.repository.resolve_action(action_id, confirmed)
         label = LABEL_DESCRIPTIONS[action["intent"]]
         if confirmed:
             logger.info("Acción CONFIRMADA (simulada) %s: %s", action["intent"], action["fields"])
