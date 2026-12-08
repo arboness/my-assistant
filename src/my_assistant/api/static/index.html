@@ -8,12 +8,12 @@
     :root {
       --bg: #f4f5f7; --panel: #ffffff; --text: #1d1f23; --muted: #6b7280;
       --user: #2563eb; --user-text: #ffffff; --bot: #eef0f3; --border: #e3e5e9;
-      --ok: #16a34a; --cancel: #9ca3af; --accent: #2563eb;
+      --ok: #16a34a; --cancel: #9ca3af; --accent: #2563eb; --danger: #dc2626; --warn: #b45309;
     }
     @media (prefers-color-scheme: dark) {
       :root {
         --bg: #111317; --panel: #1a1d22; --text: #e8eaed; --muted: #9aa0a6;
-        --user: #3b82f6; --bot: #252930; --border: #2e333b; --cancel: #4b5563;
+        --user: #3b82f6; --bot: #252930; --border: #2e333b; --cancel: #4b5563; --warn: #fbbf24;
       }
     }
     * { box-sizing: border-box; }
@@ -29,16 +29,22 @@
     .bot { align-self: flex-start; background: var(--bot); border-bottom-left-radius: 4px; }
     .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
     .card { margin-top: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
-    .card dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; font-size: 13px; }
-    .card dt { color: var(--muted); }
-    .card dd { margin: 0; }
+    .card .grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; font-size: 13px; }
+    .card label { color: var(--muted); }
+    .card .grid input, .card .grid textarea { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+            background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+    .card .grid textarea { resize: vertical; min-height: 54px; }
+    .card .missing { border-color: var(--danger) !important; box-shadow: 0 0 0 1px var(--danger); }
+    .warnings { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--warn); }
+    .result-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .result-links a { background: var(--accent); color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 8px; font-size: 13px; }
     .actions { display: flex; gap: 8px; margin-top: 10px; }
     button { border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
     .btn-ok { background: var(--ok); color: #fff; }
     .btn-cancel { background: var(--cancel); color: #fff; }
-    form { display: flex; gap: 8px; padding: 12px 0 18px; border-top: 1px solid var(--border); }
-    input { flex: 1; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border);
+    form#form { display: flex; gap: 8px; padding: 12px 0 18px; border-top: 1px solid var(--border); }
+    #input { flex: 1; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border);
             background: var(--panel); color: var(--text); font: inherit; }
     .btn-send { background: var(--accent); color: #fff; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -62,8 +68,13 @@ const chat = document.getElementById("chat");
 const form = document.getElementById("form");
 const input = document.getElementById("input");
 
-const FIELD_NAMES = { to: "Para", subject: "Asunto", body: "Mensaje", title: "Título",
-                      date: "Fecha", time: "Hora", message: "Mensaje" };
+const FIELD_NAMES = {
+  send_email: { to: "Para (email)", to_name: "Nombre", subject: "Asunto", body: "Mensaje" },
+  create_event: { title: "Título", date: "Fecha", time: "Hora" },
+  send_whatsapp: { to: "Contacto", phone: "Teléfono", message: "Mensaje" },
+};
+const INPUT_TYPES = { date: "date", time: "time", phone: "tel" };
+const MULTILINE = new Set(["body", "message"]);
 const LABELS = { send_email: "Enviar correo", create_event: "Añadir evento", send_whatsapp: "Enviar WhatsApp",
                  other: "Fuera de alcance" };
 const EXAMPLES = [
@@ -94,37 +105,84 @@ function renderReply(data) {
 
   const card = document.createElement("div");
   card.className = "card";
-  const dl = document.createElement("dl");
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  const inputs = {};
+  const names = FIELD_NAMES[data.intent] || {};
   for (const [k, v] of Object.entries(data.fields)) {
-    const dt = document.createElement("dt"); dt.textContent = FIELD_NAMES[k] || k;
-    const dd = document.createElement("dd"); dd.textContent = v || "—";
-    dl.append(dt, dd);
+    const id = `f-${data.action_id}-${k}`;
+    const label = Object.assign(document.createElement("label"), { htmlFor: id, textContent: names[k] || k });
+    const field = document.createElement(MULTILINE.has(k) ? "textarea" : "input");
+    if (!MULTILINE.has(k)) field.type = (k === "to" && data.intent === "send_email") ? "email" : (INPUT_TYPES[k] || "text");
+    field.id = id;
+    field.value = v || "";
+    if (data.missing.includes(k)) field.classList.add("missing");
+    field.addEventListener("input", () => field.classList.remove("missing"));
+    inputs[k] = field;
+    grid.append(label, field);
   }
-  card.appendChild(dl);
+  card.appendChild(grid);
+  const warn = document.createElement("ul");
+  warn.className = "warnings";
+  const showWarnings = list => {
+    warn.replaceChildren(...list.map(w => Object.assign(document.createElement("li"), { textContent: w })));
+  };
+  showWarnings(data.warnings || []);
+  card.appendChild(warn);
   const actions = document.createElement("div");
   actions.className = "actions";
   const ok = Object.assign(document.createElement("button"), { className: "btn-ok", textContent: "Confirmar" });
   const no = Object.assign(document.createElement("button"), { className: "btn-cancel", textContent: "Cancelar" });
-  ok.onclick = () => resolve(data.action_id, true, ok, no);
-  no.onclick = () => resolve(data.action_id, false, ok, no);
+  const ctx = { inputs, showWarnings, buttons: [ok, no] };
+  ok.onclick = () => resolve(data.action_id, true, ctx);
+  no.onclick = () => resolve(data.action_id, false, ctx);
   actions.append(ok, no);
   card.appendChild(actions);
   el.appendChild(card);
   chat.scrollTop = chat.scrollHeight;
 }
 
-async function resolve(actionId, confirmed, ...buttons) {
-  buttons.forEach(b => b.disabled = true);
+async function resolve(actionId, confirmed, ctx) {
+  ctx.buttons.forEach(b => b.disabled = true);
+  const fields = Object.fromEntries(Object.entries(ctx.inputs).map(([k, el]) => [k, el.value.trim()]));
   try {
     const r = await fetch("/api/confirm", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action_id: actionId, confirmed }),
+      body: JSON.stringify({ action_id: actionId, confirmed, fields: confirmed ? fields : null }),
     });
     const data = await r.json();
-    bubble("bot", r.ok ? data.reply : (data.detail || "Error al confirmar"));
+    if (r.status === 422 && data.detail && data.detail.missing) {
+      // Faltan campos: se marcan en la tarjeta y se puede volver a confirmar
+      data.detail.missing.forEach(k => ctx.inputs[k] && ctx.inputs[k].classList.add("missing"));
+      ctx.showWarnings(["Completa los campos marcados.", ...(data.detail.warnings || [])]);
+      ctx.buttons.forEach(b => b.disabled = false);
+      return;
+    }
+    if (r.ok) {
+      Object.values(ctx.inputs).forEach(el => el.disabled = true);
+      renderResult(data);
+    } else {
+      bubble("bot", typeof data.detail === "string" ? data.detail : "Error al confirmar");
+    }
   } catch (e) {
+    ctx.buttons.forEach(b => b.disabled = false);
     bubble("bot", "No se pudo contactar con el servidor.");
   }
+}
+
+function renderResult(data) {
+  const el = bubble("bot", data.reply);
+  const links = (data.execution && data.execution.links) || [];
+  if (!links.length) return;
+  const box = document.createElement("div");
+  box.className = "result-links";
+  for (const l of links) {
+    box.appendChild(Object.assign(document.createElement("a"), {
+      href: l.url, textContent: l.label, target: "_blank", rel: "noopener",
+    }));
+  }
+  el.appendChild(box);
+  chat.scrollTop = chat.scrollHeight;
 }
 
 async function send(text) {
