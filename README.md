@@ -171,7 +171,43 @@ AI_PROVIDER=groq
 GROQ_API_KEY=gsk_...
 ```
 
-## 7. Tests
+## 7. API y validación de campos
+
+Documentación interactiva (OpenAPI) en `http://127.0.0.1:8000/docs`. Contrato pydantic en
+[`api/schemas.py`](src/my_assistant/api/schemas.py) (`contract_version: "1.0"`).
+
+| Método | Ruta | Qué hace |
+| --- | --- | --- |
+| `GET` | `/health` | Estado del servicio y proveedor de IA activo |
+| `POST` | `/api/predict` | Solo sklearn: tarea, confianza, umbral y probabilidad de cada clase |
+| `POST` | `/api/analyze` | sklearn + LLM + validación de campos, **sin crear acción** |
+| `POST` | `/api/chat` | Lo mismo que `analyze` y, si es accionable, crea una acción pendiente (`action_id`) |
+| `POST` | `/api/confirm` | Confirma (con `fields` corregidos opcionales) o cancela. 422 si faltan campos obligatorios, 410 si caducó, 404 si no existe |
+| `GET` | `/api/actions` | Historial de acciones, filtrable por `status` |
+
+```powershell
+curl -X POST http://127.0.0.1:8000/api/analyze -H "Content-Type: application/json" -d '{\"text\": \"añade al calendario dentista mañana a las cinco\"}'
+```
+
+**Validación y normalización** ([`assistant/fields.py`](src/my_assistant/assistant/fields.py)).
+Lo que extrae el LLM (o el mock) es texto libre; antes de proponer la acción se convierte en datos
+ejecutables y se vuelve a validar lo que el usuario edite en la tarjeta:
+
+| Tarea | Campos | Normalización | Obligatorios |
+| --- | --- | --- | --- |
+| Correo | `to`, `to_name`, `subject`, `body` | Nombre → email con la agenda; formato de email | `to` (email válido) |
+| Evento | `title`, `date`, `time` | «mañana», «el viernes», «15 de diciembre», «15/12» → `AAAA-MM-DD`; «a las cinco», «17:30», «mediodía» → `HH:MM` | `title`, `date` |
+| WhatsApp | `to`, `phone`, `message` | Nombre → teléfono con la agenda; teléfono → dígitos con prefijo (`34…`) | `message` (sin teléfono, WhatsApp deja elegir el contacto) |
+
+Las horas de 1 a 7 sin «de la mañana» se interpretan como de la tarde («dentista a las cinco» →
+17:00). Las fechas relativas usan la zona horaria `TIMEZONE` (Europe/Madrid).
+
+**Agenda de contactos** ([`contacts.py`](src/my_assistant/contacts.py)): `data/app/contacts.json`
+(`CONTACTS_PATH`, no versionado porque tiene datos personales). Si no existe se usa
+[`data/contacts.example.json`](data/contacts.example.json), con contactos ficticios. La búsqueda
+ignora mayúsculas, tildes, artículos y posesivos, y admite alias («mi madre» → Mamá).
+
+## 8. Tests
 
 ```powershell
 uv run pytest                   # todo
@@ -182,11 +218,12 @@ Cubren: mapeo de etiquetas y datos sintéticos, entrenamiento/persistencia/carga
 del modelo sklearn (con un modelo pequeño de fixture), cliente mock, cliente Groq con un
 cliente falso (clasificación, parseo, modo JSON, errores, fallback), lectura de la clave de Groq desde el
 entorno, descarga de MASSIVE con un tarball falso (checksum, idempotencia, errores), repositorio
-SQLite (ciclo de vida y caducidad de acciones, persistencia entre reinicios, frases etiquetadas) y la
-API (chat, confirmación, 404/410, validación, registro de fallback del LLM). Ningún test hace
+SQLite (ciclo de vida y caducidad de acciones, persistencia entre reinicios, frases etiquetadas),
+fechas, horas, emails y teléfonos en español, agenda de contactos y la API (`/predict`, `/analyze`,
+chat, confirmación con campos editados, 404/410/422, historial, registro de fallback del LLM). Ningún test hace
 llamadas de red.
 
-## 8. Integración continua
+## 9. Integración continua
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada push a `main`/`master`
 y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
@@ -196,10 +233,10 @@ y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
    ≥ 0.85, repite el test de integración con el modelo reentrenado y sube modelo + métricas
    como artefacto de la ejecución.
 
-## 9. Qué se amplía en el Proyecto III
+## 10. Qué se amplía en el Proyecto III
 
 - Ejecución real de las acciones tras confirmar (Gmail API, Google Calendar API, WhatsApp
-  Business API / enlaces `wa.me`), edición de campos en la tarjeta antes de confirmar.
+  Business API / enlaces `wa.me`).
 - Autenticación.
 - Docker y despliegue; ampliar el CI con lint y despliegue continuo.
 - Monitorización (latencia, distribución de intenciones, tasa de confirmación) y recogida de
