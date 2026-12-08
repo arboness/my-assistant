@@ -112,3 +112,26 @@ def test_data_survives_reopening(tmp_path, clock):
     r2 = Repository(path, clock=clock)
     assert r2.resolve_action(aid, confirmed=True)["fields"] == {"to": "ana"}
     r2.close()
+
+
+def test_record_execution_and_migration_of_old_db(tmp_path):
+    import sqlite3
+
+    # base de datos con el esquema del día 1 (sin columnas de ejecución)
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE actions (id TEXT PRIMARY KEY, interaction_id INTEGER, intent TEXT NOT NULL, fields TEXT NOT NULL,"
+        " status TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, resolved_at TEXT);"
+        "INSERT INTO actions VALUES ('old', NULL, 'send_email', '{}', 'confirmed', '2026-12-01', '2026-12-01', NULL);"
+    )
+    conn.commit()
+    conn.close()
+
+    repo = Repository(path)
+    assert repo.get_action("old")["execution"] is None
+    repo.record_execution("old", {"status": "sent", "message": "ok", "links": []})
+    action = repo.get_action("old")
+    assert action["execution_status"] == "sent"
+    assert action["execution"]["message"] == "ok"
+    repo.close()

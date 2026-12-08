@@ -283,3 +283,59 @@ def test_actions_endpoint_filters_and_validates(full_client):
     assert len(full_client.get("/api/actions", params={"status": "pending"}).json()) == 1
     assert full_client.get("/api/actions", params={"status": "confirmed"}).json() == []
     assert full_client.get("/api/actions", params={"status": "raro"}).status_code == 422
+
+
+# --------------------------------------------------------------------------- día 3: ejecución
+
+
+def test_confirm_executes_and_records_result(full_client):
+    data = full_client.post("/api/chat", json={"message": "manda un whatsapp a mamá diciendo que llego tarde"}).json()
+    assert data["fields"]["phone"] == "34600000001"
+    r = full_client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": True}).json()
+    assert r["execution"]["status"] == "ready"
+    assert r["execution"]["links"][0]["url"].startswith("https://wa.me/34600000001?text=")
+    stored = full_client.get("/api/actions", params={"status": "confirmed"}).json()[0]
+    assert stored["execution_status"] == "ready"
+    assert stored["execution"]["links"]
+
+
+def test_email_is_simulated_by_default(full_client):
+    data = full_client.post("/api/chat", json={"message": "envía un correo a laura sobre la cena"}).json()
+    r = full_client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": True}).json()
+    assert r["execution"]["status"] == "simulated"
+    assert r["reply"].startswith("🧪")
+    assert r["execution"]["links"][0]["url"].startswith("mailto:laura@example.com")
+
+
+def test_cancel_does_not_execute(full_client):
+    data = full_client.post("/api/chat", json={"message": "envía un correo a laura sobre la cena"}).json()
+    r = full_client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": False}).json()
+    assert r["execution"] is None
+    assert full_client.get("/api/actions", params={"status": "cancelled"}).json()[0]["execution_status"] is None
+
+
+def test_calendar_ics_download(full_client):
+    data = full_client.post("/api/chat", json={"message": "añade al calendario dentista mañana a las cinco"}).json()
+    action_id = data["action_id"]
+    # antes de confirmar no hay .ics
+    assert full_client.get(f"/api/actions/{action_id}/calendar.ics").status_code == 404
+    r = full_client.post("/api/confirm", json={"action_id": action_id, "confirmed": True}).json()
+    ics_url = r["execution"]["links"][1]["url"]
+    resp = full_client.get(ics_url)
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/calendar")
+    assert "attachment" in resp.headers["content-disposition"]
+    assert "DTSTART:20261209T160000Z" in resp.text  # 17:00 Madrid
+
+
+def test_health_reports_execution_mode(full_client):
+    assert full_client.get("/health").json()["execution_mode"] == "dry_run"
+
+
+def test_build_executors_from_settings():
+    from my_assistant.api.app import build_executors
+
+    assert build_executors(Settings(execution_mode="dry_run")).mode == "dry_run"
+    # live sin credenciales: se simula (y se avisa en el log)
+    assert build_executors(Settings(execution_mode="live", smtp_user="", smtp_password="")).mode == "dry_run"
+    assert build_executors(Settings(execution_mode="live", smtp_user="u@x.com", smtp_password="p")).mode == "live"
