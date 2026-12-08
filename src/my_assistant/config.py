@@ -74,6 +74,16 @@ class Settings:
     # Zona horaria del usuario (fechas relativas como «mañana» y eventos del calendario)
     timezone: str = field(default_factory=lambda: os.getenv("TIMEZONE") or "Europe/Madrid")
 
+    # Ejecución de acciones: dry_run (no envía correos; obligatorio en tests/CI) | live
+    execution_mode: str = field(default_factory=lambda: (os.getenv("EXECUTION_MODE") or "dry_run").lower())
+    event_duration_minutes: int = field(default_factory=lambda: int(os.getenv("EVENT_DURATION_MINUTES") or "60"))
+    # SMTP para enviar correos (Gmail: smtp.gmail.com:587 con contraseña de aplicación)
+    smtp_host: str = field(default_factory=lambda: os.getenv("SMTP_HOST") or "smtp.gmail.com")
+    smtp_port: int = field(default_factory=lambda: int(os.getenv("SMTP_PORT") or "587"))
+    smtp_user: str = field(default_factory=lambda: os.getenv("SMTP_USER") or "")
+    smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD") or "", repr=False)
+    smtp_from: str = field(default_factory=lambda: os.getenv("SMTP_FROM") or "")
+
     # Logs
     log_level: str = field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").upper())
     log_dir: Path = field(default_factory=lambda: _path_env("LOG_DIR", PROJECT_ROOT / "logs"))
