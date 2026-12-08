@@ -9,9 +9,10 @@ Asistente personal de IA en español al que se le habla desde el navegador. Por 
 | 📅 Añadir evento al calendario | «añade al calendario dentista mañana a las cinco» |
 | 💬 Mandar WhatsApp | «manda un whatsapp a mamá diciendo que llego tarde» |
 
-El asistente **no ejecuta la acción**: identifica la tarea, extrae los datos (destinatario,
-asunto, fecha…) y muestra una tarjeta con botones **Confirmar / Cancelar**. La ejecución real
-(Gmail, Google Calendar, WhatsApp) llegará en el Proyecto III.
+El asistente identifica la tarea, extrae y valida los datos (destinatario, asunto, fecha…) y
+muestra una **tarjeta editable** con botones **Confirmar / Cancelar**. **Nada se ejecuta sin
+confirmación**; al confirmar, el correo se envía por SMTP y el evento y el WhatsApp se preparan como
+enlaces listos para abrir (Google Calendar / `.ics` y `wa.me`).
 
 ```text
                          ┌─► sklearn: predice la tarea (siempre, queda registrada)
@@ -19,7 +20,7 @@ navegador ──► /api/chat ─┤
                          └─► borde IA ─┬─ Groq: CLASIFICA la tarea + extrae campos ────┐
                                        └─ mock / fallo: tarea de sklearn + regex ──────┴─► propuesta
                                                                                             │
-navegador ◄── /api/confirm ◄──────────────── usuario pulsa Confirmar / Cancelar ◄───────────┘
+navegador ◄── /api/confirm ◄── ejecutor (SMTP · .ics · wa.me) ◄── usuario confirma ◄────────┘
 ```
 
 ## 1. Dominio y datos
@@ -78,13 +79,16 @@ my-assistant/
 │   ├── model/predict.py  # carga joblib + inferencia con umbral de confianza
 │   ├── ai/client.py      # borde IA tipado: Mock / Groq / Fallback
 │   ├── assistant/service.py  # orquestación + acciones pendientes de confirmar
+│   ├── assistant/fields.py   # validación de fechas, horas, emails y teléfonos
+│   ├── contacts.py           # agenda de contactos
+│   ├── executors.py          # ejecución: SMTP, .ics + Google Calendar, wa.me
 │   ├── storage/repository.py # SQLite: interacciones y acciones
 │   └── api/              # FastAPI + chat web (static/index.html)
 ├── tests/                # pytest (unitarios + integración marcada)
 └── .github/workflows/    # CI (GitHub Actions)
 ```
 
-El núcleo (`data`, `model`, `ai`, `assistant`, `storage`) no depende de la web: la API es una capa fina
+El núcleo (`data`, `model`, `ai`, `assistant`, `storage`, `executors`) no depende de la web: la API es una capa fina
 que se puede sustituir o ampliar en el III sin reescribir nada.
 
 ## 3. Instalación
@@ -183,7 +187,8 @@ Documentación interactiva (OpenAPI) en `http://127.0.0.1:8000/docs`. Contrato p
 | `POST` | `/api/analyze` | sklearn + LLM + validación de campos, **sin crear acción** |
 | `POST` | `/api/chat` | Lo mismo que `analyze` y, si es accionable, crea una acción pendiente (`action_id`) |
 | `POST` | `/api/confirm` | Confirma (con `fields` corregidos opcionales) o cancela. 422 si faltan campos obligatorios, 410 si caducó, 404 si no existe |
-| `GET` | `/api/actions` | Historial de acciones, filtrable por `status` |
+| `GET` | `/api/actions` | Historial de acciones (con el resultado de su ejecución), filtrable por `status` |
+| `GET` | `/api/actions/{id}/calendar.ics` | Descarga el evento de una acción confirmada como `.ics` |
 
 ```powershell
 curl -X POST http://127.0.0.1:8000/api/analyze -H "Content-Type: application/json" -d '{\"text\": \"añade al calendario dentista mañana a las cinco\"}'
@@ -207,6 +212,31 @@ Las horas de 1 a 7 sin «de la mañana» se interpretan como de la tarde («dent
 [`data/contacts.example.json`](data/contacts.example.json), con contactos ficticios. La búsqueda
 ignora mayúsculas, tildes, artículos y posesivos, y admite alias («mi madre» → Mamá).
 
+### Ejecución de las acciones
+
+Al confirmar, cada tarea pasa por su ejecutor ([`executors.py`](src/my_assistant/executors.py)),
+intercambiable como el cliente de IA. El resultado (`sent`, `ready`, `simulated` o `failed`) se
+guarda en `actions.execution` y se muestra en el chat con sus enlaces.
+
+| Tarea | `EXECUTION_MODE=live` | `EXECUTION_MODE=dry_run` (por defecto, tests y CI) |
+| --- | --- | --- |
+| Correo | Envío por SMTP (Gmail: `smtp.gmail.com:587` + contraseña de aplicación) | No se envía; enlace `mailto:` con el correo redactado |
+| Evento | `.ics` descargable (horas en UTC) + enlace «Añadir a Google Calendar» | Igual |
+| WhatsApp | Enlace `wa.me/<teléfono>?text=…` que abre WhatsApp con el mensaje escrito | Igual |
+
+El calendario y WhatsApp no necesitan credenciales: el usuario abre el enlace y guarda o envía.
+WhatsApp no permite enviar mensajes personales por API sin WhatsApp Business (de pago), por eso
+se usa `wa.me`. Para enviar correos de verdad, en `.env`:
+
+```dotenv
+EXECUTION_MODE=live
+SMTP_USER=tu_cuenta@gmail.com
+SMTP_PASSWORD=contraseña_de_aplicación   # https://myaccount.google.com/apppasswords
+```
+
+Si falla el envío (credenciales, red), la acción queda como `failed`, la API no se cae y se
+ofrece el `mailto:` como alternativa. La contraseña nunca se escribe en los logs.
+
 ## 8. Tests
 
 ```powershell
@@ -220,7 +250,9 @@ cliente falso (clasificación, parseo, modo JSON, errores, fallback), lectura de
 entorno, descarga de MASSIVE con un tarball falso (checksum, idempotencia, errores), repositorio
 SQLite (ciclo de vida y caducidad de acciones, persistencia entre reinicios, frases etiquetadas),
 fechas, horas, emails y teléfonos en español, agenda de contactos y la API (`/predict`, `/analyze`,
-chat, confirmación con campos editados, 404/410/422, historial, registro de fallback del LLM). Ningún test hace
+chat, confirmación con campos editados, 404/410/422, historial, registro de fallback del LLM) y los
+ejecutores (SMTP falso con STARTTLS/SSL y errores, `.ics` en UTC y de día completo, enlaces de
+Google Calendar y `wa.me`, migración del esquema SQLite). Ningún test hace
 llamadas de red.
 
 ## 9. Integración continua
@@ -235,8 +267,7 @@ y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
 
 ## 10. Qué se amplía en el Proyecto III
 
-- Ejecución real de las acciones tras confirmar (Gmail API, Google Calendar API, WhatsApp
-  Business API / enlaces `wa.me`).
+- Integración directa con Google Calendar API (OAuth) para crear el evento sin pasos del usuario.
 - Autenticación.
 - Docker y despliegue; ampliar el CI con lint y despliegue continuo.
 - Monitorización (latencia, distribución de intenciones, tasa de confirmación) y recogida de
