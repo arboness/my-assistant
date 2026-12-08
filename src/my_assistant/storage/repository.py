@@ -183,7 +183,7 @@ class Repository:
             row = self._conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
         return self._action_dict(row) if row else None
 
-    def resolve_action(self, action_id: str, confirmed: bool) -> dict:
+    def resolve_action(self, action_id: str, confirmed: bool, fields: dict[str, str] | None = None) -> dict:
         """Pasa una acción pendiente a ``confirmed`` o ``cancelled``.
 
         La actualización es atómica: una acción solo se puede resolver una vez.
@@ -191,6 +191,7 @@ class Repository:
         Args:
             action_id: Identificador de la acción.
             confirmed: ``True`` para confirmar, ``False`` para cancelar.
+            fields: Campos corregidos por el usuario; si se dan, sustituyen a los guardados.
 
         Returns:
             La acción ya resuelta.
@@ -217,6 +218,11 @@ class Repository:
                     "UPDATE actions SET status = ?, resolved_at = ? WHERE id = ?",
                     (outcome, now.isoformat(), action_id),
                 )
+                if fields is not None and outcome != EXPIRED:
+                    self._conn.execute(
+                        "UPDATE actions SET fields = ? WHERE id = ?",
+                        (json.dumps(fields, ensure_ascii=False), action_id),
+                    )
                 row = self._conn.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
         if outcome is None:
             raise KeyError(action_id)

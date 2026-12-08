@@ -66,6 +66,13 @@ class Settings:
     pending_ttl_minutes: float = field(
         default_factory=lambda: float(os.getenv("PENDING_TTL_MINUTES") or "30")
     )
+    # Agenda de contactos (datos personales: no se versiona) y su ejemplo versionado
+    contacts_path: Path = field(
+        default_factory=lambda: _path_env("CONTACTS_PATH", PROJECT_ROOT / "data" / "app" / "contacts.json")
+    )
+    contacts_example_path: Path = PROJECT_ROOT / "data" / "contacts.example.json"
+    # Zona horaria del usuario (fechas relativas como «mañana» y eventos del calendario)
+    timezone: str = field(default_factory=lambda: os.getenv("TIMEZONE") or "Europe/Madrid")
 
     # Logs
     log_level: str = field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").upper())
