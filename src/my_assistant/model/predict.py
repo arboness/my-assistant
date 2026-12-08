@@ -61,6 +61,22 @@ class IntentClassifier:
         logger.info("Cargando modelo desde %s", path)
         return cls(joblib.load(path), threshold)
 
+    def probabilities(self, text: str) -> dict[str, float]:
+        """Probabilidad de cada clase para una frase (sin aplicar el umbral).
+
+        Args:
+            text: Frase del usuario (se normaliza a minúsculas).
+
+        Returns:
+            Diccionario ``{etiqueta: probabilidad}`` ordenado de mayor a menor.
+        """
+        text = (text or "").strip().lower()
+        if not text:
+            return {OTHER: 1.0}
+        proba = self.pipeline.predict_proba([text])[0]
+        pairs = sorted(zip(self.pipeline.classes_, proba), key=lambda p: -p[1])
+        return {str(label): round(float(p), 4) for label, p in pairs}
+
     def predict(self, text: str) -> IntentPrediction:
         """Clasifica una frase.
 

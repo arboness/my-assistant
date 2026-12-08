@@ -1,4 +1,4 @@
-"""App web mínima (FastAPI): chat en el navegador + endpoints JSON."""
+"""App web (FastAPI): chat en el navegador + endpoints JSON."""
 
 from __future__ import annotations
 
@@ -6,14 +6,23 @@ import logging
 from datetime import timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
 
 from my_assistant.ai.client import build_ai_client
-from my_assistant.assistant.service import AssistantService
+from my_assistant.api.schemas import (
+    AnalyzeResponse,
+    ChatRequest,
+    ConfirmRequest,
+    PredictResponse,
+    SklearnPrediction,
+    TextRequest,
+)
+from my_assistant.assistant.service import AssistantService, MissingFieldsError
 from my_assistant.config import Settings, get_settings
+from my_assistant.contacts import ContactBook
+from my_assistant.labels import ACTIONABLE
 from my_assistant.logging_conf import setup_logging
 from my_assistant.model.predict import IntentClassifier
 from my_assistant.storage import ActionExpiredError, Repository
@@ -22,21 +31,8 @@ logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
 
 
-class ChatRequest(BaseModel):
-    """Cuerpo de ``POST /api/chat``."""
-
-    message: str = Field(..., min_length=1, max_length=1000)
-
-
-class ConfirmRequest(BaseModel):
-    """Cuerpo de ``POST /api/confirm``."""
-
-    action_id: str
-    confirmed: bool
-
-
 def build_service(settings: Settings) -> AssistantService:
-    """Carga el modelo sklearn, el cliente de IA y la base de datos configurados.
+    """Carga el modelo sklearn, el cliente de IA, la agenda y la base de datos configurados.
 
     Args:
         settings: Ajustes de la aplicación.
@@ -49,8 +45,14 @@ def build_service(settings: Settings) -> AssistantService:
     logger.info("Proveedor IA: %s (%s)", ai_client.name, settings.ai_model or "-")
     repository = Repository(settings.db_path)
     logger.info("Base de datos: %s", settings.db_path)
+    contacts = ContactBook.load(settings.contacts_path, fallback=settings.contacts_example_path)
     return AssistantService(
-        classifier, ai_client, repository, pending_ttl=timedelta(minutes=settings.pending_ttl_minutes)
+        classifier,
+        ai_client,
+        repository,
+        pending_ttl=timedelta(minutes=settings.pending_ttl_minutes),
+        contacts=contacts,
+        timezone=settings.timezone,
     )
 
 
@@ -62,13 +64,17 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
         settings: Ajustes; si es ``None`` se leen del entorno.
 
     Returns:
-        La aplicación con las rutas ``/``, ``/health``, ``/api/chat`` y ``/api/confirm``.
+        La aplicación con el chat (``/``), ``/health`` y los endpoints ``/api/*``.
     """
     settings = settings or get_settings()
     setup_logging(settings.log_level, settings.log_dir)
     svc = service or build_service(settings)
 
-    app = FastAPI(title="My Assistant", version="0.1.0")
+    app = FastAPI(
+        title="My Assistant",
+        version="0.2.0",
+        description="Asistente que propone enviar correos, crear eventos y mandar WhatsApps (sklearn + Groq).",
+    )
     app.state.service = svc
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -82,22 +88,65 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
         """Comprobación de vida; indica el proveedor de IA activo."""
         return {"status": "ok", "provider": svc.ai_client.name}
 
+    @app.post("/api/predict", response_model=PredictResponse)
+    def predict(req: TextRequest) -> PredictResponse:
+        """Clasifica el texto solo con el modelo sklearn (probabilidades por clase incluidas)."""
+        pred = svc.classifier.predict(req.text)
+        return PredictResponse(
+            label=pred.label,
+            raw_label=pred.raw_label,
+            confidence=round(pred.confidence, 4),
+            threshold=svc.classifier.threshold,
+            probabilities=svc.classifier.probabilities(req.text),
+        )
+
+    @app.post("/api/analyze", response_model=AnalyzeResponse)
+    def analyze(req: TextRequest) -> AnalyzeResponse:
+        """Analiza el texto (sklearn + LLM + validación de campos) sin crear ninguna acción."""
+        reply, _ = svc.analyze(req.text)
+        return AnalyzeResponse(
+            intent=reply.intent,
+            intent_label=reply.intent_label,
+            intent_source=reply.intent_source,
+            provider=reply.provider,
+            actionable=reply.intent in ACTIONABLE,
+            sklearn=SklearnPrediction(label=reply.sklearn_intent, confidence=round(reply.sklearn_confidence, 4)),
+            fields=reply.fields,
+            missing=reply.missing,
+            warnings=reply.warnings,
+        )
+
     @app.post("/api/chat")
     def chat(req: ChatRequest) -> dict:
-        """Clasifica el mensaje y devuelve la propuesta de tarea (con ``action_id`` si es accionable)."""
+        """Analiza el mensaje y, si es accionable, crea una acción pendiente de confirmar."""
         return svc.handle(req.message).to_dict()
 
     @app.post("/api/confirm")
     def confirm(req: ConfirmRequest) -> dict:
-        """Confirma o cancela una acción pendiente.
+        """Confirma (con los campos corregidos, si los hay) o cancela una acción pendiente.
 
-        Devuelve 410 si la acción caducó y 404 si no existe o ya se resolvió.
+        Errores: 422 si faltan campos obligatorios, 410 si la acción caducó y 404 si no existe
+        o ya se resolvió.
         """
         try:
-            return svc.resolve(req.action_id, req.confirmed)
+            return svc.resolve(req.action_id, req.confirmed, req.fields)
+        except MissingFieldsError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": str(exc), "missing": exc.missing, "warnings": exc.warnings},
+            )
         except ActionExpiredError:
             raise HTTPException(status_code=410, detail="La acción ha caducado; vuelve a pedirla")
         except KeyError:
             raise HTTPException(status_code=404, detail="Acción no encontrada o ya resuelta")
+
+    @app.get("/api/actions")
+    def actions(
+        status: str | None = Query(None, pattern="^(pending|confirmed|cancelled|expired)$"),
+        limit: int = Query(50, ge=1, le=500),
+    ) -> list[dict]:
+        """Historial de acciones (las más recientes primero), filtrable por estado."""
+        svc.repository.expire_pending()
+        return svc.repository.list_actions(limit=limit, status=status)
 
     return app
