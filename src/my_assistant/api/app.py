@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from my_assistant.ai.client import build_ai_client
@@ -22,13 +22,40 @@ from my_assistant.api.schemas import (
 from my_assistant.assistant.service import AssistantService, MissingFieldsError
 from my_assistant.config import Settings, get_settings
 from my_assistant.contacts import ContactBook
-from my_assistant.labels import ACTIONABLE
+from my_assistant.executors import CalendarExecutor, EmailExecutor, Executors, WhatsAppExecutor
+from my_assistant.labels import ACTIONABLE, CREATE_EVENT
 from my_assistant.logging_conf import setup_logging
 from my_assistant.model.predict import IntentClassifier
 from my_assistant.storage import ActionExpiredError, Repository
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
+
+
+def build_executors(settings: Settings) -> Executors:
+    """Crea los ejecutores de acciones según ``EXECUTION_MODE`` y las credenciales SMTP.
+
+    Args:
+        settings: Ajustes de la aplicación.
+
+    Returns:
+        Los ejecutores (el correo solo se envía de verdad en modo ``live`` con credenciales).
+    """
+    email = EmailExecutor(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        user=settings.smtp_user,
+        password=settings.smtp_password,
+        sender=settings.smtp_from,
+        live=settings.execution_mode == "live",
+    )
+    if settings.execution_mode == "live" and not email.configured:
+        logger.warning("EXECUTION_MODE=live pero faltan SMTP_USER/SMTP_PASSWORD: los correos se simularán")
+    executors = Executors(
+        email, CalendarExecutor(settings.timezone, settings.event_duration_minutes), WhatsAppExecutor()
+    )
+    logger.info("Ejecución de acciones: %s", executors.mode)
+    return executors
 
 
 def build_service(settings: Settings) -> AssistantService:
@@ -53,6 +80,7 @@ def build_service(settings: Settings) -> AssistantService:
         pending_ttl=timedelta(minutes=settings.pending_ttl_minutes),
         contacts=contacts,
         timezone=settings.timezone,
+        executors=build_executors(settings),
     )
 
 
@@ -86,7 +114,7 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
     @app.get("/health")
     def health() -> dict:
         """Comprobación de vida; indica el proveedor de IA activo."""
-        return {"status": "ok", "provider": svc.ai_client.name}
+        return {"status": "ok", "provider": svc.ai_client.name, "execution_mode": svc.executors.mode}
 
     @app.post("/api/predict", response_model=PredictResponse)
     def predict(req: TextRequest) -> PredictResponse:
@@ -148,5 +176,18 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
         """Historial de acciones (las más recientes primero), filtrable por estado."""
         svc.repository.expire_pending()
         return svc.repository.list_actions(limit=limit, status=status)
+
+    @app.get("/api/actions/{action_id}/calendar.ics")
+    def calendar_ics(action_id: str) -> Response:
+        """Descarga el evento de una acción confirmada como fichero iCalendar (.ics)."""
+        action = svc.repository.get_action(action_id)
+        if action is None or action["intent"] != CREATE_EVENT or action["status"] != "confirmed":
+            raise HTTPException(status_code=404, detail="No hay un evento confirmado con ese id")
+        content = svc.executors.calendar.ics(action_id, action["fields"])
+        return Response(
+            content,
+            media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="evento-{action_id[:8]}.ics"'},
+        )
 
     return app

@@ -11,6 +11,8 @@ Flujo de cada mensaje:
 4. Cada mensaje queda registrado en SQLite (``interactions``) para la monitorización.
 5. Si la tarea es accionable se guarda una acción pendiente de confirmar (``actions``), que
    caduca pasado un tiempo. El usuario puede corregir los campos antes de confirmar.
+6. Al confirmar, la acción se ejecuta (``executors``): correo por SMTP (o simulado en dry_run),
+   evento como .ics + enlace de Google Calendar y WhatsApp como enlace ``wa.me``.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from zoneinfo import ZoneInfo
 from my_assistant.ai.client import AIClient
 from my_assistant.assistant.fields import prepare_fields
 from my_assistant.contacts import ContactBook
+from my_assistant.executors import Executors
 from my_assistant.labels import ACTIONABLE, CREATE_EVENT, LABEL_DESCRIPTIONS, SEND_EMAIL, SEND_WHATSAPP
 from my_assistant.model.predict import IntentClassifier
 from my_assistant.storage import Repository
@@ -133,6 +136,7 @@ class AssistantService:
         contacts: ContactBook | None = None,
         timezone: str = "Europe/Madrid",
         today: Callable[[], date] | None = None,
+        executors: Executors | None = None,
     ) -> None:
         """Crea el servicio.
 
@@ -144,6 +148,7 @@ class AssistantService:
             contacts: Agenda para resolver destinatarios; vacía si es ``None``.
             timezone: Zona horaria del usuario (para saber qué día es «hoy»).
             today: Función que devuelve la fecha de hoy (inyectable en tests).
+            executors: Ejecutores de las acciones; por defecto, en modo dry_run (sin envíos).
         """
         self.classifier = classifier
         self.ai_client = ai_client
@@ -152,6 +157,7 @@ class AssistantService:
         self.contacts = contacts or ContactBook()
         self.timezone = timezone
         self._today = today or (lambda: datetime.now(ZoneInfo(timezone)).date())
+        self.executors = executors or Executors.dry_run(timezone)
 
     # ------------------------------------------------------------------ análisis
     def analyze(self, text: str) -> tuple[AssistantReply, int]:
@@ -222,7 +228,7 @@ class AssistantService:
 
     # ------------------------------------------------------------------ confirmación
     def resolve(self, action_id: str, confirmed: bool, fields: dict[str, str] | None = None) -> dict:
-        """Confirma o cancela una acción pendiente, opcionalmente con los campos corregidos.
+        """Confirma (y ejecuta) o cancela una acción pendiente, opcionalmente con campos corregidos.
 
         Args:
             action_id: Identificador devuelto por ``handle``.
@@ -230,7 +236,8 @@ class AssistantService:
             fields: Campos editados por el usuario en la tarjeta (se vuelven a validar).
 
         Returns:
-            Diccionario con ``status``, ``intent``, ``fields`` y ``reply``.
+            Diccionario con ``status``, ``intent``, ``fields``, ``reply`` y ``execution``
+            (resultado de la ejecución, ``None`` si se canceló).
 
         Raises:
             MissingFieldsError: Si se confirma y faltan campos obligatorios.
@@ -253,9 +260,14 @@ class AssistantService:
 
         action = self.repository.resolve_action(action_id, confirmed, final_fields)
         label = LABEL_DESCRIPTIONS[action["intent"]]
+        execution = None
         if confirmed:
             logger.info("Acción CONFIRMADA %s: %s", action["intent"], action["fields"])
-            msg = f"✅ Confirmado: {label}. (Simulado: la acción aún no se ejecuta.)"
+            result = self.executors.execute(action["intent"], action_id, action["fields"])
+            self.repository.record_execution(action_id, result.to_dict())
+            execution = result.to_dict()
+            icon = {"sent": "✅", "ready": "✅", "simulated": "🧪", "failed": "⚠️"}.get(result.status, "")
+            msg = f"{icon} {result.message}"
         else:
             logger.info("Acción CANCELADA %s", action["intent"])
             msg = f"❌ Cancelado: {label}."
@@ -264,4 +276,5 @@ class AssistantService:
             "intent": action["intent"],
             "fields": action["fields"],
             "reply": msg,
+            "execution": execution,
         }
