@@ -81,6 +81,7 @@ def test_llm_intent_overrides_sklearn(tiny_pipeline, tmp_path):
 
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "intent_classifier.joblib"
+CONTACTS_EXAMPLE = Path(__file__).resolve().parents[1] / "data" / "contacts.example.json"
 
 
 @pytest.mark.integration
@@ -115,9 +116,13 @@ class _ManualClock:
 def _service_with_repo(tiny_pipeline, repo, ai_client=None):
     from my_assistant.ai.client import MockAIClient
     from my_assistant.assistant.service import AssistantService
+    from my_assistant.contacts import ContactBook
     from my_assistant.model.predict import IntentClassifier
 
-    return AssistantService(IntentClassifier(tiny_pipeline, threshold=0.0), ai_client or MockAIClient(), repo)
+    return AssistantService(
+        IntentClassifier(tiny_pipeline, threshold=0.0), ai_client or MockAIClient(), repo,
+        contacts=ContactBook.load(CONTACTS_EXAMPLE),
+    )
 
 
 def test_chat_logs_interaction_and_confirmed_label(tiny_pipeline, tmp_path):
@@ -125,18 +130,17 @@ def test_chat_logs_interaction_and_confirmed_label(tiny_pipeline, tmp_path):
 
     repo = Repository(tmp_path / "app.db")
     client = TestClient(create_app(service=_service_with_repo(tiny_pipeline, repo), settings=Settings(log_dir=tmp_path)))
-    data = client.post("/api/chat", json={"message": "manda un whatsapp a mamá"}).json()
+    text = "manda un whatsapp a mamá diciendo que llego tarde"
+    data = client.post("/api/chat", json={"message": text}).json()
     client.post("/api/chat", json={"message": "qué tiempo hace hoy"})
-    client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": True})
+    assert client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": True}).status_code == 200
 
     rows = repo.list_interactions()
     assert len(rows) == 2
-    assert rows[1]["text"] == "manda un whatsapp a mamá"
+    assert rows[1]["text"] == text
     assert rows[1]["provider"] == "mock" and rows[1]["fallback"] is False
     assert rows[1]["latency_ms"] >= 0
-    assert repo.labeled_examples() == [
-        {"text": "manda un whatsapp a mamá", "label": "send_whatsapp", "created_at": repo.labeled_examples()[0]["created_at"]}
-    ]
+    assert [(e["text"], e["label"]) for e in repo.labeled_examples()] == [(text, "send_whatsapp")]
 
 
 def test_pending_action_survives_restart(tiny_pipeline, tmp_path):
@@ -192,3 +196,90 @@ def test_llm_failure_is_logged_as_fallback(tiny_pipeline, tmp_path):
     assert reply.intent_source == "sklearn"
     row = repo.list_interactions()[0]
     assert row["provider"] == "groq" and row["fallback"] is True
+
+
+# --------------------------------------------------------------------------- día 2: contrato y edición
+
+
+@pytest.fixture()
+def full_client(tiny_pipeline, tmp_path):
+    """Cliente con agenda de ejemplo, SQLite en disco y «hoy» fijo (martes 8/12/2026)."""
+    from datetime import date
+
+    from my_assistant.ai.client import MockAIClient
+    from my_assistant.assistant.service import AssistantService
+    from my_assistant.contacts import ContactBook
+    from my_assistant.model.predict import IntentClassifier
+    from my_assistant.storage import Repository
+
+    service = AssistantService(
+        IntentClassifier(tiny_pipeline, threshold=0.0), MockAIClient(), Repository(tmp_path / "app.db"),
+        contacts=ContactBook.load(CONTACTS_EXAMPLE), today=lambda: date(2026, 12, 8),
+    )
+    return TestClient(create_app(service=service, settings=Settings(log_dir=tmp_path)))
+
+
+def test_predict_endpoint_contract(full_client):
+    data = full_client.post("/api/predict", json={"text": "envía un correo a laura"}).json()
+    assert data["contract_version"] == "1.0"
+    assert data["label"] == "send_email"
+    assert set(data["probabilities"]) == {"send_email", "create_event", "send_whatsapp", "other"}
+    assert abs(sum(data["probabilities"].values()) - 1) < 1e-3
+    assert data["confidence"] == max(data["probabilities"].values())
+
+
+def test_predict_validates_input(full_client):
+    assert full_client.post("/api/predict", json={"text": ""}).status_code == 422
+    assert full_client.post("/api/predict", json={"text": "x" * 1001}).status_code == 422
+
+
+def test_analyze_endpoint_normalizes_and_creates_no_action(full_client):
+    data = full_client.post("/api/analyze", json={"text": "añade al calendario dentista mañana a las cinco"}).json()
+    assert data["contract_version"] == "1.0"
+    assert data["intent"] == "create_event" and data["actionable"] is True
+    assert data["fields"]["date"] == "2026-12-09"
+    assert data["fields"]["time"] == "17:00"
+    assert data["missing"] == []
+    assert data["sklearn"]["label"] == "create_event"
+    assert full_client.get("/api/actions").json() == []
+
+
+def test_analyze_out_of_scope(full_client):
+    data = full_client.post("/api/analyze", json={"text": "qué tiempo hace hoy"}).json()
+    assert data["intent"] == "other" and data["actionable"] is False and data["fields"] == {}
+
+
+def test_chat_resolves_contact_email(full_client):
+    data = full_client.post("/api/chat", json={"message": "envía un correo a laura sobre la cena"}).json()
+    assert data["fields"]["to"] == "laura@example.com"
+    assert data["fields"]["to_name"] == "Laura"
+    assert "laura@example.com" in data["reply"]
+
+
+def test_confirm_requires_missing_fields_then_accepts_edit(full_client):
+    data = full_client.post("/api/chat", json={"message": "envía un correo a rosa sobre la cena"}).json()
+    assert data["missing"] == ["to"]
+
+    r = full_client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": True})
+    assert r.status_code == 422
+    assert r.json()["detail"]["missing"] == ["to"]
+
+    edited = {**data["fields"], "to": "rosa@example.com", "subject": "Cena del viernes"}
+    r = full_client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": True, "fields": edited})
+    assert r.status_code == 200
+    assert r.json()["fields"]["to"] == "rosa@example.com"
+    stored = full_client.get("/api/actions", params={"status": "confirmed"}).json()[0]
+    assert stored["fields"]["subject"] == "Cena del viernes"
+
+
+def test_cancel_does_not_require_fields(full_client):
+    data = full_client.post("/api/chat", json={"message": "envía un correo a rosa"}).json()
+    r = full_client.post("/api/confirm", json={"action_id": data["action_id"], "confirmed": False})
+    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+
+
+def test_actions_endpoint_filters_and_validates(full_client):
+    full_client.post("/api/chat", json={"message": "manda un whatsapp a mamá diciendo que llego tarde"})
+    assert len(full_client.get("/api/actions", params={"status": "pending"}).json()) == 1
+    assert full_client.get("/api/actions", params={"status": "confirmed"}).json() == []
+    assert full_client.get("/api/actions", params={"status": "raro"}).status_code == 422
