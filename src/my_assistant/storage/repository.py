@@ -53,6 +53,13 @@ CREATE TABLE IF NOT EXISTS actions (
 CREATE INDEX IF NOT EXISTS idx_actions_status ON actions(status);
 """
 
+# Columnas añadidas después de la primera versión del esquema (migración sin perder datos)
+_ACTION_COLUMNS = {
+    "execution_status": "TEXT",
+    "execution": "TEXT",
+    "executed_at": "TEXT",
+}
+
 
 class ActionExpiredError(KeyError):
     """La acción existía pero caducó antes de que el usuario la resolviera."""
@@ -82,6 +89,10 @@ class Repository:
         self._conn.row_factory = sqlite3.Row
         with self._lock, self._conn:
             self._conn.executescript(_SCHEMA)
+            existing = {r["name"] for r in self._conn.execute("PRAGMA table_info(actions)")}
+            for name, sql_type in _ACTION_COLUMNS.items():
+                if name not in existing:
+                    self._conn.execute(f"ALTER TABLE actions ADD COLUMN {name} {sql_type}")
 
     def close(self) -> None:
         """Cierra la conexión."""
@@ -230,6 +241,19 @@ class Repository:
             raise ActionExpiredError(action_id)
         return self._action_dict(row)
 
+    def record_execution(self, action_id: str, result: dict) -> None:
+        """Guarda el resultado de ejecutar una acción confirmada.
+
+        Args:
+            action_id: Identificador de la acción.
+            result: Resultado serializable (``status``, ``message``, ``links``).
+        """
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE actions SET execution_status = ?, execution = ?, executed_at = ? WHERE id = ?",
+                (result.get("status"), json.dumps(result, ensure_ascii=False), self.clock().isoformat(), action_id),
+            )
+
     def expire_pending(self) -> int:
         """Marca como ``expired`` todas las acciones pendientes caducadas.
 
@@ -284,4 +308,5 @@ class Repository:
         """Convierte una fila de ``actions`` en diccionario con ``fields`` decodificado."""
         d = dict(row)
         d["fields"] = json.loads(d["fields"])
+        d["execution"] = json.loads(d["execution"]) if d.get("execution") else None
         return d
