@@ -1,0 +1,9 @@
+{
+  "contacts": [
+    {"name": "Mamá", "aliases": ["mama", "madre"], "email": "mama@example.com", "phone": "+34 600 000 001"},
+    {"name": "Laura", "aliases": [], "email": "laura@example.com", "phone": "+34 600 000 002"},
+    {"name": "Juan", "aliases": [], "email": "juan@example.com", "phone": "+34 600 000 003"},
+    {"name": "Pedro", "aliases": ["jefe"], "email": "pedro@example.com", "phone": ""},
+    {"name": "Lucía", "aliases": ["hermana"], "email": "", "phone": "+34 600 000 005"}
+  ]
+}
