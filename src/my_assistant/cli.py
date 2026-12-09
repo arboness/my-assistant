@@ -1,4 +1,4 @@
-"""CLI del pipeline: download -> prepare -> train -> predict / serve."""
+"""CLI del pipeline: download -> prepare -> train -> evaluate / retrain -> predict / serve."""
 
 from __future__ import annotations
 
@@ -69,6 +69,76 @@ def cmd_train(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def _evaluate_real(settings: Settings, with_ai: bool = False) -> dict:
+    """Evalúa el modelo guardado con las frases reales y escribe ``reports/real_metrics.json``."""
+    from my_assistant.model.evaluate import evaluate_real, load_real
+    from my_assistant.model.predict import IntentClassifier
+
+    df = load_real(settings.real_test_path)
+    classifier = IntentClassifier.load(settings.model_path, settings.confidence_threshold)
+    ai_client = None
+    if with_ai:
+        from my_assistant.ai.client import build_ai_client
+
+        ai_client = build_ai_client(settings.ai_provider, settings.ai_token, settings.ai_model, settings.ai_timeout)
+    result = evaluate_real(classifier, df, ai_client)
+    settings.real_metrics_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.real_metrics_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    return result
+
+
+def cmd_evaluate(args: argparse.Namespace, settings: Settings) -> int:
+    """Evalúa el modelo con las frases reales (``data/real/real_test.csv``).
+
+    Args:
+        args: Argumentos (``with_ai``: medir también la tarea que decide el LLM).
+        settings: Ajustes con las rutas del test real, el modelo y el informe.
+
+    Returns:
+        Código de salida (0 si todo va bien, 1 si el test real está vacío o no es válido).
+    """
+    result = _evaluate_real(settings, with_ai=args.with_ai)
+    summary = {k: result[k] for k in ("n", "support", "accuracy", "f1_macro", "f1_per_class")}
+    if "ai" in result:
+        summary["ai"] = {k: result["ai"][k] for k in ("provider", "accuracy", "f1_macro", "f1_per_class")}
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_retrain(args: argparse.Namespace, settings: Settings) -> int:
+    """Reentrena añadiendo las frases confirmadas en la app y vuelve a evaluar con las reales.
+
+    Args:
+        args: Argumentos de la CLI (sin opciones propias).
+        settings: Ajustes con las rutas de datos, base de datos, modelo y métricas.
+
+    Returns:
+        Código de salida (0 si todo va bien).
+    """
+    from my_assistant.data.dataset import load_processed
+    from my_assistant.model.evaluate import build_retrain_dataset, load_real
+    from my_assistant.model.train import train
+    from my_assistant.storage import Repository
+
+    repo = Repository(settings.db_path)
+    examples = repo.labeled_examples()
+    repo.close()
+    try:
+        exclude = load_real(settings.real_test_path)["text"].tolist()
+    except (FileNotFoundError, ValueError):
+        exclude = []
+    df, added = build_retrain_dataset(load_processed(settings.processed_data_path), examples, exclude)
+    logger.info("Frases confirmadas en la app: %d; añadidas al entrenamiento: %d", len(examples), added)
+    metrics = train(df, settings.model_path, settings.metrics_path)
+    summary = {"app_examples": len(examples), "added": added, "test_f1_macro": metrics["test"]["f1_macro"]}
+    try:
+        summary["real_f1_macro"] = _evaluate_real(settings)["f1_macro"]
+    except (FileNotFoundError, ValueError) as exc:
+        logger.warning("Sin evaluación con frases reales: %s", exc)
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def cmd_predict(args: argparse.Namespace, settings: Settings) -> int:
     """Procesa un texto con el asistente completo e imprime la propuesta en JSON.
 
@@ -105,7 +175,7 @@ def cmd_serve(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Define los subcomandos ``download``, ``prepare``, ``train``, ``predict`` y ``serve``.
+    """Define los subcomandos ``download``, ``prepare``, ``train``, ``evaluate``, ``retrain``, ``predict`` y ``serve``.
 
     Returns:
         El parser de argumentos.
@@ -124,6 +194,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("train", help="Entrena el clasificador sklearn y guarda modelo + métricas")
     p.set_defaults(func=cmd_train)
+
+    p = sub.add_parser("evaluate", help="Evalúa el modelo con las frases reales -> reports/real_metrics.json")
+    p.add_argument("--with-ai", action="store_true", help="Medir también la tarea que decide el LLM (usa la API)")
+    p.set_defaults(func=cmd_evaluate)
+
+    p = sub.add_parser("retrain", help="Reentrena añadiendo las frases confirmadas en la app")
+    p.set_defaults(func=cmd_retrain)
 
     p = sub.add_parser("predict", help="Clasifica un texto y muestra la propuesta")
     p.add_argument("text", nargs="+")
