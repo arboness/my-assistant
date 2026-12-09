@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -91,7 +92,11 @@ def _by_author(authors: list[str], y_true: list[str], y_pred: list[str]) -> dict
 
 
 def evaluate_real(
-    classifier: IntentClassifier, df: pd.DataFrame, ai_client: AIClient | None = None, max_errors: int = 30
+    classifier: IntentClassifier,
+    df: pd.DataFrame,
+    ai_client: AIClient | None = None,
+    max_errors: int = 30,
+    ai_pause: float = 0.0,
 ) -> dict:
     """Evalúa sklearn (y opcionalmente el LLM) sobre el test fuera de distribución.
 
@@ -100,6 +105,7 @@ def evaluate_real(
         df: Frases del test (``load_real``); si tiene columna ``author`` se desglosa por autor.
         ai_client: Si se da, también se mide la tarea que decide el LLM (llama a la API una vez por frase).
         max_errors: Número máximo de fallos de sklearn que se guardan como ejemplo.
+        ai_pause: Segundos de espera entre llamadas al LLM (para respetar su límite de peticiones).
 
     Returns:
         Métricas serializables a JSON (``n``, ``support``, ``f1_macro``, ``f1_per_class``, ``errors``...).
@@ -122,8 +128,15 @@ def evaluate_real(
     if authors:
         result["by_author"] = _by_author(authors, y_true, y_pred)
     if ai_client is not None:
-        ai_pred = [ai_client.analyze(t, p.label).intent for t, p in zip(texts, preds, strict=True)]
-        result["ai"] = {"provider": ai_client.name, **_scores(y_true, ai_pred)}
+        analyses = []
+        for i, (t, p) in enumerate(zip(texts, preds, strict=True)):
+            if i and ai_pause:
+                time.sleep(ai_pause)
+            analyses.append(ai_client.analyze(t, p.label))
+        ai_pred = [a.intent for a in analyses]
+        # Si el LLM falla, FallbackAIClient devuelve la tarea de sklearn: se cuenta aparte
+        fallbacks = sum(a.source != ai_client.name for a in analyses)
+        result["ai"] = {"provider": ai_client.name, "fallbacks": fallbacks, **_scores(y_true, ai_pred)}
         if authors:
             result["ai"]["by_author"] = _by_author(authors, y_true, ai_pred)
     logger.info("Test fuera de distribución (n=%d): sklearn f1_macro=%.4f", result["n"], result["f1_macro"])

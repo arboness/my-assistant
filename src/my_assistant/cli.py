@@ -69,7 +69,7 @@ def cmd_train(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def _evaluate_real(settings: Settings, with_ai: bool = False) -> dict:
+def _evaluate_real(settings: Settings, with_ai: bool = False, pause: float = 0.0) -> dict:
     """Evalúa el modelo guardado con el test fuera de distribución y escribe ``reports/real_metrics.json``."""
     from my_assistant.model.evaluate import evaluate_real, load_real
     from my_assistant.model.predict import IntentClassifier
@@ -81,7 +81,7 @@ def _evaluate_real(settings: Settings, with_ai: bool = False) -> dict:
         from my_assistant.ai.client import build_ai_client
 
         ai_client = build_ai_client(settings.ai_provider, settings.ai_token, settings.ai_model, settings.ai_timeout)
-    result = evaluate_real(classifier, df, ai_client)
+    result = evaluate_real(classifier, df, ai_client, ai_pause=pause)
     settings.real_metrics_path.parent.mkdir(parents=True, exist_ok=True)
     settings.real_metrics_path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     return result
@@ -97,11 +97,12 @@ def cmd_evaluate(args: argparse.Namespace, settings: Settings) -> int:
     Returns:
         Código de salida (0 si todo va bien, 1 si el test real está vacío o no es válido).
     """
-    result = _evaluate_real(settings, with_ai=args.with_ai)
+    result = _evaluate_real(settings, with_ai=args.with_ai, pause=args.pause)
     keys = ("n", "support", "accuracy", "f1_macro", "f1_per_class", "by_author")
     summary = {k: result[k] for k in keys if k in result}
     if "ai" in result:
-        summary["ai"] = {k: result["ai"][k] for k in ("provider", "accuracy", "f1_macro", "f1_per_class")}
+        ai_keys = ("provider", "fallbacks", "accuracy", "f1_macro", "f1_per_class", "by_author")
+        summary["ai"] = {k: result["ai"][k] for k in ai_keys if k in result["ai"]}
     print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
@@ -198,6 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("evaluate", help="Evalúa el modelo fuera de distribución -> reports/real_metrics.json")
     p.add_argument("--with-ai", action="store_true", help="Medir también la tarea que decide el LLM (usa la API)")
+    p.add_argument("--pause", type=float, default=2.0, help="Segundos entre llamadas al LLM (con --with-ai)")
     p.set_defaults(func=cmd_evaluate)
 
     p = sub.add_parser("retrain", help="Reentrena añadiendo las frases confirmadas en la app")

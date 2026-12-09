@@ -74,6 +74,7 @@ def test_evaluate_real_with_ai(tiny_pipeline, tmp_path):
     result = evaluate_real(IntentClassifier(tiny_pipeline, threshold=0.0), df, ai_client=llm)
     assert result["ai"]["provider"] == "groq"
     assert result["ai"]["f1_macro"] == 1.0
+    assert result["ai"]["fallbacks"] == 0
     assert all(a["accuracy"] == 1.0 for a in result["ai"]["by_author"].values())
 
 
@@ -130,3 +131,17 @@ def test_rate_limiter_window():
 def test_rate_limiter_disabled():
     rl = RateLimiter(limit=0)
     assert all(rl.check("a") == 0 for _ in range(100))
+
+
+class _FailingLLM:
+    name = "groq"
+
+    def analyze(self, text, fallback_intent):
+        return Analysis(fallback_intent, {}, "sklearn")  # lo que devuelve FallbackAIClient si Groq falla
+
+
+def test_evaluate_real_counts_llm_fallbacks(tiny_pipeline, tmp_path):
+    df = load_real(_write(tmp_path, REAL))
+    result = evaluate_real(IntentClassifier(tiny_pipeline, threshold=0.0), df, ai_client=_FailingLLM())
+    assert result["ai"]["fallbacks"] == 5
+    assert result["ai"]["f1_macro"] == result["f1_macro"]  # sin LLM, el resultado es el de sklearn
