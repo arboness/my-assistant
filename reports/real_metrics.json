@@ -1,0 +1,234 @@
+{
+  "evaluated_at": "2026-12-09T21:07:02+00:00",
+  "n": 200,
+  "support": {
+    "send_email": 10,
+    "create_event": 10,
+    "send_whatsapp": 140,
+    "other": 40
+  },
+  "accuracy": 0.375,
+  "f1_macro": 0.4922,
+  "f1_per_class": {
+    "send_email": 0.75,
+    "create_event": 0.5517,
+    "send_whatsapp": 0.2941,
+    "other": 0.3729
+  },
+  "confusion": {
+    "labels": [
+      "send_email",
+      "create_event",
+      "send_whatsapp",
+      "other"
+    ],
+    "matrix": [
+      [
+        9,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        8,
+        0,
+        2
+      ],
+      [
+        5,
+        9,
+        25,
+        101
+      ],
+      [
+        0,
+        2,
+        5,
+        33
+      ]
+    ]
+  },
+  "errors": [
+    {
+      "text": "envía un whatsap a mi padre: ya he salido",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.392
+    },
+    {
+      "text": "ponle un watsap a Laura para quedar mañana",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.653
+    },
+    {
+      "text": "avisa a Juan por wassap de que no voy a poder ir",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.854
+    },
+    {
+      "text": "un wasa a Pedro el del gimnasio: hoy no entreno",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.969
+    },
+    {
+      "text": "pásale un wasaa a Marta para darle las gracias",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.414
+    },
+    {
+      "text": "dile a mi novio por was que estoy llegando",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.593
+    },
+    {
+      "text": "envía un wazap a la profe preguntando por los deberes",
+      "label": "send_whatsapp",
+      "predicted": "send_email",
+      "confidence": 0.886
+    },
+    {
+      "text": "guasap a mamá: compra leche cuando salgas",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.904
+    },
+    {
+      "text": "mándale una guasá a mi tía para felicitarla",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.55
+    },
+    {
+      "text": "pásale un wsp a Sergio con la hora de la cita",
+      "label": "send_whatsapp",
+      "predicted": "create_event",
+      "confidence": 0.809
+    },
+    {
+      "text": "por whats dile a Pablo que mañana salgo antes",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.442
+    },
+    {
+      "text": "al whats de mi madre ponle que no hace falta que venga",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.854
+    },
+    {
+      "text": "¿Puedes enviar un whatsap a Elena para confirmar la reserva?",
+      "label": "send_whatsapp",
+      "predicted": "send_email",
+      "confidence": 0.634
+    },
+    {
+      "text": "¿me escribes un watsap a Raúl preguntando dónde está?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.994
+    },
+    {
+      "text": "¿Le mandas un watsapp a mi casero para avisar de la avería?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.612
+    },
+    {
+      "text": "¿puedes ponerle un wasap a mi prima que la llamo luego?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.531
+    },
+    {
+      "text": "¿Le pasas un wassap a Nacho con el número de la mesa?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.94
+    },
+    {
+      "text": "¿avisas por wasa a los del equipo de que empezamos a las seis?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.946
+    },
+    {
+      "text": "¿me mandas un wasaa a Lucía diciendo feliz cumple?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.593
+    },
+    {
+      "text": "¿Puedes decirle por was a mi padre que coja el paraguas?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.867
+    },
+    {
+      "text": "¿le envías un wasup a Marcos para que baje?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.886
+    },
+    {
+      "text": "¿mandas un wazap al grupo de vecinos diciendo que hay paquete?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.411
+    },
+    {
+      "text": "¿puedes escribir un guasap a la abuela para saber cómo está?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.644
+    },
+    {
+      "text": "¿le pones una guasá a mi hermana con el plan del sábado?",
+      "label": "send_whatsapp",
+      "predicted": "create_event",
+      "confidence": 0.92
+    },
+    {
+      "text": "¿puedes mandar un wpp a la entrenadora para cancelar?",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.965
+    },
+    {
+      "text": "Laura por whats: salgo ahora de la oficina",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.933
+    },
+    {
+      "text": "Juan por whatsap que te guardo sitio",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.768
+    },
+    {
+      "text": "papá por watsap dile que he aprobado",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.496
+    },
+    {
+      "text": "mi hermana por watsapp: ¿me recoges luego?",
+      "label": "send_whatsapp",
+      "predicted": "create_event",
+      "confidence": 0.718
+    },
+    {
+      "text": "un wassap a Irene: gracias por echarme una mano",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.548
+    }
+  ]
+}

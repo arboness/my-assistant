@@ -66,7 +66,7 @@ Otros diagramas en [`docs/`](docs/): el de arquitectura recoge además la visió
 
 - **Datos sintéticos:** MASSIVE no tiene intención de mensajería instantánea, así que se generan
   600 frases de WhatsApp con plantillas (semilla 42, reparto 70/15/15). Es una limitación conocida:
-  por eso el III añade un test set de frases reales y reentrena con las frases que los usuarios
+  por eso el III añade un test set fuera de distribución y reentrena con las frases que los usuarios
   confirman en la app (sección 5).
 
 **Los datos no se versionan.** `my-assistant download` baja el tarball oficial de MASSIVE 1.1
@@ -74,9 +74,9 @@ Otros diagramas en [`docs/`](docs/): el de arquitectura recoge además la visió
 y comprueba su SHA-256 (`310462a7…c4a5`). Si el fichero ya está y es correcto, no descarga nada.
 El notebook de EDA genera `data/clean/es-ES.jsonl`, que tampoco se versiona.
 
-- **Test set real** (`data/real/real_test.csv`): frases escritas por personas, no por plantillas,
-  para medir el modelo sin el sesgo de los datos sintéticos. Solo se usa para evaluar; ver
-  [`data/real/README.md`](data/real/README.md).
+- **Test set fuera de distribución** (`data/real/real_test.csv`): 200 frases generadas con ChatGPT
+  (`author=chatgpt`), independientes de las plantillas, con las grafías reales de WhatsApp (wasap,
+  wsp, guasap…) y casos difíciles. Solo se usa para evaluar; ver [`data/real/README.md`](data/real/README.md).
 
 ## 2. Estructura
 
@@ -86,7 +86,7 @@ my-assistant/
 │   ├── raw/              # MASSIVE es-ES (descargado con `download`, no versionado)
 │   ├── clean/            # salida del notebook de EDA (no versionado)
 │   ├── processed/        # dataset del asistente (generado por `prepare`, no versionado)
-│   ├── real/             # test set de frases reales escritas por personas (versionado)
+│   ├── real/             # test set fuera de distribución (versionado)
 │   └── app/              # assistant.db: SQLite de la app (no versionado)
 ├── jupyter/              # EDA y prototipo del modelo
 ├── models/               # intent_classifier.joblib (versionado, ~2 MB)
@@ -129,7 +129,7 @@ copy .env.example .env      # AI_PROVIDER=mock por defecto
 uv run my-assistant download                # MASSIVE es-ES -> data/raw/ (verifica SHA-256)
 uv run my-assistant prepare                 # raw -> data/processed/assistant_dataset.csv
 uv run my-assistant train                   # entrena, guarda models/ y reports/metrics.json
-uv run my-assistant evaluate                # F1 con las frases reales -> reports/real_metrics.json
+uv run my-assistant evaluate                # F1 fuera de distribución -> reports/real_metrics.json
 uv run my-assistant retrain                 # reentrena añadiendo las frases confirmadas en la app
 uv run my-assistant predict "manda un whatsapp a juan que llego tarde"
 uv run my-assistant serve                   # http://127.0.0.1:8000
@@ -167,15 +167,29 @@ La app guarda en `data/app/assistant.db` (`DB_PATH`) dos tablas:
 | other | 0.986 | 0.974 | 0.980 | 2548 |
 
 El F1 casi perfecto de `send_whatsapp` está inflado por venir de plantillas sintéticas. Para
-medirlo de forma honesta (feedback del Proyecto II):
+medirlo de forma honesta (feedback del Proyecto II), `my-assistant evaluate` usa
+`data/real/real_test.csv` (200 frases que nunca se usan para entrenar) y guarda F1 por clase,
+matriz de confusión y los fallos en `reports/real_metrics.json`; con `--with-ai` mide también el LLM.
 
-- `my-assistant evaluate` usa `data/real/real_test.csv`, frases escritas por personas que nunca se
-  usan para entrenar, y guarda F1 por clase, matriz de confusión y los fallos en
-  `reports/real_metrics.json`; con `--with-ai` mide también el LLM.
+**Resultado (sklearn):** accuracy **0.375**, F1 macro **0.492**.
+
+| Clase | F1 test MASSIVE | F1 fuera de distribución | Soporte |
+| --- | --- | --- | --- |
+| send_email | 0.866 | 0.750 | 10 |
+| create_event | 0.846 | 0.552 | 10 |
+| send_whatsapp | **0.989** | **0.294** | 140 |
+| other | 0.980 | 0.373 | 40 |
+
+Confirma el feedback: el modelo solo reconoce WhatsApp cuando aparece escrito como en las
+plantillas. 101 de las 140 frases de WhatsApp acaban en `other` porque grafías como «wasa», «was»,
+«wsp» o «guasap» son palabras que el TF-IDF de palabras no ha visto nunca. A la vez, 5 de las 40
+frases `other` que mencionan WhatsApp se clasifican como envío. Por eso en la app **decide el LLM**
+y sklearn queda como respaldo y referencia, y el dashboard vigila las discrepancias entre ambos.
+
 - `my-assistant retrain` añade al entrenamiento las frases que los usuarios han confirmado en la app
-  (etiquetadas por una persona), sin duplicados y excluyendo las del test real.
+  (etiquetadas por una persona), sin duplicados y excluyendo las del test.
 
-Cómo recoger las frases: [`data/real/README.md`](data/real/README.md).
+Detalles del test: [`data/real/README.md`](data/real/README.md).
 
 ## 6. Borde IA (Groq)
 
@@ -287,7 +301,7 @@ HTML + JavaScript sin dependencias externas que **consume el backend real** cada
 | Estado | `GET /api/metrics` → `service` | Salud, versión, proveedor y modelo de IA, modo de ejecución, tiempo en marcha |
 | KPIs | `usage` (SQLite) | Mensajes, tasa de confirmación, latencia p50/p95, % de fallback a sklearn, % de discrepancias sklearn ↔ LLM |
 | Gráficos | `usage` | Mensajes por día, tareas detectadas, estado de las acciones y resultado de su ejecución |
-| Modelo | `reports/metrics.json` y `reports/real_metrics.json` | F1 por clase en el test de MASSIVE y en las frases reales |
+| Modelo | `reports/metrics.json` y `reports/real_metrics.json` | F1 por clase en el test de MASSIVE y en el test fuera de distribución |
 | Tablas | `GET /api/interactions`, `GET /api/actions` | Últimos mensajes (resaltadas las discrepancias) y últimas acciones |
 | Logs | `GET /api/logs` | Últimos registros del servidor, filtrables por nivel (buffer en memoria) |
 
@@ -335,7 +349,7 @@ chat, confirmación con campos editados, 404/410/422, historial, registro de fal
 ejecutores (SMTP falso con STARTTLS/SSL y errores, `.ics` en UTC y de día completo, enlaces de
 Google Calendar y `wa.me`, migración del esquema SQLite). En el III se añaden las métricas
 agregadas, los endpoints del dashboard y el `ADMIN_TOKEN` (401 sin token, Bearer y `?token=`), los logs
-recientes, la evaluación con frases reales (validación del CSV, F1, matriz de confusión, LLM falso),
+recientes, la evaluación fuera de distribución (validación del CSV, F1, matriz de confusión, LLM falso),
 el dataset de reentrenamiento (duplicados y exclusión del test real) y el límite de peticiones (429).
 153 tests; ninguno hace llamadas de red.
 
