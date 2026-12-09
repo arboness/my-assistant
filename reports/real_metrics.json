@@ -1,19 +1,19 @@
 {
-  "evaluated_at": "2026-12-09T21:07:02+00:00",
-  "n": 200,
+  "evaluated_at": "2026-12-09T22:05:09+00:00",
+  "n": 300,
   "support": {
     "send_email": 10,
     "create_event": 10,
-    "send_whatsapp": 140,
+    "send_whatsapp": 240,
     "other": 40
   },
-  "accuracy": 0.375,
-  "f1_macro": 0.4922,
+  "accuracy": 0.4533,
+  "f1_macro": 0.4656,
   "f1_per_class": {
-    "send_email": 0.75,
-    "create_event": 0.5517,
-    "send_whatsapp": 0.2941,
-    "other": 0.3729
+    "send_email": 0.5,
+    "create_event": 0.5161,
+    "send_whatsapp": 0.5196,
+    "other": 0.3267
   },
   "confusion": {
     "labels": [
@@ -36,10 +36,10 @@
         2
       ],
       [
-        5,
-        9,
-        25,
-        101
+        17,
+        11,
+        86,
+        126
       ],
       [
         0,
@@ -230,5 +230,24 @@
       "predicted": "other",
       "confidence": 0.548
     }
-  ]
+  ],
+  "by_author": {
+    "RA": {
+      "n": 100,
+      "accuracy": 0.61,
+      "recall_per_class": {
+        "send_whatsapp": 0.61
+      }
+    },
+    "chatgpt": {
+      "n": 200,
+      "accuracy": 0.375,
+      "recall_per_class": {
+        "send_email": 0.9,
+        "create_event": 0.8,
+        "send_whatsapp": 0.1786,
+        "other": 0.825
+      }
+    }
+  }
 }

@@ -74,9 +74,10 @@ Otros diagramas en [`docs/`](docs/): el de arquitectura recoge además la visió
 y comprueba su SHA-256 (`310462a7…c4a5`). Si el fichero ya está y es correcto, no descarga nada.
 El notebook de EDA genera `data/clean/es-ES.jsonl`, que tampoco se versiona.
 
-- **Test set fuera de distribución** (`data/real/real_test.csv`): 200 frases generadas con ChatGPT
-  (`author=chatgpt`), independientes de las plantillas, con las grafías reales de WhatsApp (wasap,
-  wsp, guasap…) y casos difíciles. Solo se usa para evaluar; ver [`data/real/README.md`](data/real/README.md).
+- **Test set fuera de distribución** (`data/real/real_test.csv`): 300 frases independientes de las
+  plantillas: 100 de WhatsApp escritas por mí a mano (`author=RA`) y 200 generadas con ChatGPT a partir
+  de un prompt propio (`author=chatgpt`), con las grafías reales de WhatsApp (was, wass, wsp, wasap,
+  whats, guasap…) y casos difíciles. Solo se usa para evaluar; ver [`data/real/README.md`](data/real/README.md).
 
 ## 2. Estructura
 
@@ -168,23 +169,33 @@ La app guarda en `data/app/assistant.db` (`DB_PATH`) dos tablas:
 
 El F1 casi perfecto de `send_whatsapp` está inflado por venir de plantillas sintéticas. Para
 medirlo de forma honesta (feedback del Proyecto II), `my-assistant evaluate` usa
-`data/real/real_test.csv` (200 frases que nunca se usan para entrenar) y guarda F1 por clase,
+`data/real/real_test.csv` (300 frases que nunca se usan para entrenar) y guarda F1 por clase,
 matriz de confusión y los fallos en `reports/real_metrics.json`; con `--with-ai` mide también el LLM.
 
-**Resultado (sklearn):** accuracy **0.375**, F1 macro **0.492**.
+**Resultado (sklearn), 300 frases:** accuracy **0.453**, F1 macro **0.466**.
 
 | Clase | F1 test MASSIVE | F1 fuera de distribución | Soporte |
 | --- | --- | --- | --- |
-| send_email | 0.866 | 0.750 | 10 |
-| create_event | 0.846 | 0.552 | 10 |
-| send_whatsapp | **0.989** | **0.294** | 140 |
-| other | 0.980 | 0.373 | 40 |
+| send_email | 0.866 | 0.500 | 10 |
+| create_event | 0.846 | 0.516 | 10 |
+| send_whatsapp | **0.989** | **0.520** | 240 |
+| other | 0.980 | 0.327 | 40 |
 
-Confirma el feedback: el modelo solo reconoce WhatsApp cuando aparece escrito como en las
-plantillas. 101 de las 140 frases de WhatsApp acaban en `other` porque grafías como «wasa», «was»,
-«wsp» o «guasap» son palabras que el TF-IDF de palabras no ha visto nunca. A la vez, 5 de las 40
-frases `other` que mencionan WhatsApp se clasifican como envío. Por eso en la app **decide el LLM**
-y sklearn queda como respaldo y referencia, y el dashboard vigila las discrepancias entre ambos.
+Recall de `send_whatsapp` por origen de las frases:
+
+| Origen | Frases | Recall WhatsApp |
+| --- | --- | --- |
+| Escritas por mí (`RA`) | 100 | 0.61 |
+| Generadas con ChatGPT | 140 | 0.18 |
+
+Y en mis frases, según cómo se escribe «WhatsApp»: `whatsapp` 17/17, `wasap` 12/15, `wsp` 12/17,
+`was` 7/16, `whats` 7/18 y `wass` 6/17.
+
+Confirma el feedback: el modelo reconoce WhatsApp cuando aparece escrito como en las plantillas y
+falla con las grafías del móvil, que son palabras que el TF-IDF de palabras no ha visto nunca: 126 de
+las 240 frases de WhatsApp acaban en `other`. A la vez, 5 de las 40 frases `other` que mencionan
+WhatsApp se clasifican como envío. Por eso en la app **decide el LLM** y sklearn queda como respaldo y
+referencia, y el dashboard vigila las discrepancias entre ambos.
 
 - `my-assistant retrain` añade al entrenamiento las frases que los usuarios han confirmado en la app
   (etiquetadas por una persona), sin duplicados y excluyendo las del test.
