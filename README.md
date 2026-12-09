@@ -34,7 +34,6 @@ navegador ◄── /api/confirm ◄── ejecutor (SMTP · .ics · wa.me) ◄�
 | Entrenar / inferir | `download → prepare → train → evaluate` y `predict "…"` (sección 4) |
 | Evidencias | CI en verde en *Actions* (lint, tests, pipeline desde cero, imagen Docker); el dashboard lee `/api/metrics`, `/api/interactions`, `/api/actions` y `/api/logs` del backend real |
 | Uso de IA | [`AI_USAGE.md`](AI_USAGE.md) |
-| Exposición | [`docs/exposicion.md`](docs/exposicion.md) |
 
 Este repositorio es el mismo del Proyecto II, como pide el enunciado. El del Proyecto I
 (`dsia-26-27-arbones-rodrigo`) era el EDA inicial y no se reutiliza.

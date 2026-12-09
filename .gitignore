@@ -25,3 +25,6 @@ logs/
 
 # Configuración local de Claude Code (preview)
 .claude/
+
+# Guion de la exposición (solo local)
+docs/exposicion.md
