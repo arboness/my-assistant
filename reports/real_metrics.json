@@ -1,5 +1,5 @@
 {
-  "evaluated_at": "2026-12-09T22:05:09+00:00",
+  "evaluated_at": "2026-12-09T22:31:48+00:00",
   "n": 300,
   "support": {
     "send_email": 10,
@@ -7,13 +7,13 @@
     "send_whatsapp": 240,
     "other": 40
   },
-  "accuracy": 0.4533,
-  "f1_macro": 0.4656,
+  "accuracy": 0.5333,
+  "f1_macro": 0.5137,
   "f1_per_class": {
-    "send_email": 0.5,
-    "create_event": 0.5161,
-    "send_whatsapp": 0.5196,
-    "other": 0.3267
+    "send_email": 0.5143,
+    "create_event": 0.5926,
+    "send_whatsapp": 0.6304,
+    "other": 0.3176
   },
   "confusion": {
     "labels": [
@@ -36,217 +36,282 @@
         2
       ],
       [
-        17,
-        11,
-        86,
-        126
+        16,
+        8,
+        116,
+        100
       ],
       [
         0,
-        2,
-        5,
-        33
+        1,
+        12,
+        27
       ]
     ]
   },
   "errors": [
     {
-      "text": "envía un whatsap a mi padre: ya he salido",
-      "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.392
-    },
-    {
       "text": "ponle un watsap a Laura para quedar mañana",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.653
+      "confidence": 0.487
     },
     {
       "text": "avisa a Juan por wassap de que no voy a poder ir",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.854
+      "confidence": 0.742
     },
     {
       "text": "un wasa a Pedro el del gimnasio: hoy no entreno",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.969
+      "confidence": 0.983
     },
     {
       "text": "pásale un wasaa a Marta para darle las gracias",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.414
+      "confidence": 0.368
     },
     {
       "text": "dile a mi novio por was que estoy llegando",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.593
+      "confidence": 0.837
     },
     {
       "text": "envía un wazap a la profe preguntando por los deberes",
       "label": "send_whatsapp",
       "predicted": "send_email",
-      "confidence": 0.886
+      "confidence": 0.862
     },
     {
       "text": "guasap a mamá: compra leche cuando salgas",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.904
+      "confidence": 0.985
     },
     {
       "text": "mándale una guasá a mi tía para felicitarla",
       "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.55
+      "predicted": "create_event",
+      "confidence": 0.792
     },
     {
       "text": "pásale un wsp a Sergio con la hora de la cita",
       "label": "send_whatsapp",
-      "predicted": "create_event",
-      "confidence": 0.809
-    },
-    {
-      "text": "por whats dile a Pablo que mañana salgo antes",
-      "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.442
+      "confidence": 0.507
     },
     {
       "text": "al whats de mi madre ponle que no hace falta que venga",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.854
+      "confidence": 0.934
     },
     {
       "text": "¿Puedes enviar un whatsap a Elena para confirmar la reserva?",
       "label": "send_whatsapp",
-      "predicted": "send_email",
-      "confidence": 0.634
+      "predicted": "other",
+      "confidence": 0.487
     },
     {
       "text": "¿me escribes un watsap a Raúl preguntando dónde está?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.994
+      "confidence": 0.754
     },
     {
       "text": "¿Le mandas un watsapp a mi casero para avisar de la avería?",
       "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.612
+      "predicted": "create_event",
+      "confidence": 0.673
     },
     {
       "text": "¿puedes ponerle un wasap a mi prima que la llamo luego?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.531
+      "confidence": 0.694
     },
     {
       "text": "¿Le pasas un wassap a Nacho con el número de la mesa?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.94
+      "confidence": 0.98
     },
     {
       "text": "¿avisas por wasa a los del equipo de que empezamos a las seis?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.946
-    },
-    {
-      "text": "¿me mandas un wasaa a Lucía diciendo feliz cumple?",
-      "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.593
+      "confidence": 0.904
     },
     {
       "text": "¿Puedes decirle por was a mi padre que coja el paraguas?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.867
+      "confidence": 0.888
     },
     {
       "text": "¿le envías un wasup a Marcos para que baje?",
       "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.886
+      "predicted": "send_email",
+      "confidence": 0.561
     },
     {
       "text": "¿mandas un wazap al grupo de vecinos diciendo que hay paquete?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.411
+      "confidence": 0.404
     },
     {
       "text": "¿puedes escribir un guasap a la abuela para saber cómo está?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.644
+      "confidence": 0.466
     },
     {
       "text": "¿le pones una guasá a mi hermana con el plan del sábado?",
       "label": "send_whatsapp",
       "predicted": "create_event",
-      "confidence": 0.92
+      "confidence": 0.966
     },
     {
       "text": "¿puedes mandar un wpp a la entrenadora para cancelar?",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.965
+      "confidence": 0.986
     },
     {
       "text": "Laura por whats: salgo ahora de la oficina",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.933
-    },
-    {
-      "text": "Juan por whatsap que te guardo sitio",
-      "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.768
-    },
-    {
-      "text": "papá por watsap dile que he aprobado",
-      "label": "send_whatsapp",
-      "predicted": "other",
-      "confidence": 0.496
+      "confidence": 0.944
     },
     {
       "text": "mi hermana por watsapp: ¿me recoges luego?",
       "label": "send_whatsapp",
-      "predicted": "create_event",
-      "confidence": 0.718
+      "predicted": "other",
+      "confidence": 0.41
     },
     {
       "text": "un wassap a Irene: gracias por echarme una mano",
       "label": "send_whatsapp",
       "predicted": "other",
-      "confidence": 0.548
+      "confidence": 0.567
+    },
+    {
+      "text": "wasaa a mi vecino diciendo que ya puede pasar",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.661
+    },
+    {
+      "text": "was a Nico: te espero en la puerta",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.941
+    },
+    {
+      "text": "wasup para mi novio que te quiero mucho",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.937
+    },
+    {
+      "text": "wazap a la dentista para cambiar la hora",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.999
+    },
+    {
+      "text": "guasap para el casero: sigue goteando el grifo",
+      "label": "send_whatsapp",
+      "predicted": "other",
+      "confidence": 0.916
     }
   ],
   "by_author": {
     "RA": {
       "n": 100,
-      "accuracy": 0.61,
+      "accuracy": 0.71,
       "recall_per_class": {
-        "send_whatsapp": 0.61
+        "send_whatsapp": 0.71
       }
     },
     "chatgpt": {
       "n": 200,
-      "accuracy": 0.375,
+      "accuracy": 0.445,
       "recall_per_class": {
         "send_email": 0.9,
         "create_event": 0.8,
-        "send_whatsapp": 0.1786,
-        "other": 0.825
+        "send_whatsapp": 0.3214,
+        "other": 0.675
+      }
+    }
+  },
+  "ai": {
+    "provider": "groq",
+    "fallbacks": 2,
+    "accuracy": 0.99,
+    "f1_macro": 0.9801,
+    "f1_per_class": {
+      "send_email": 0.9524,
+      "create_event": 1.0,
+      "send_whatsapp": 0.9938,
+      "other": 0.9744
+    },
+    "confusion": {
+      "labels": [
+        "send_email",
+        "create_event",
+        "send_whatsapp",
+        "other"
+      ],
+      "matrix": [
+        [
+          10,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          10,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          239,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          38
+        ]
+      ]
+    },
+    "by_author": {
+      "RA": {
+        "n": 100,
+        "accuracy": 0.99,
+        "recall_per_class": {
+          "send_whatsapp": 0.99
+        }
+      },
+      "chatgpt": {
+        "n": 200,
+        "accuracy": 0.99,
+        "recall_per_class": {
+          "send_email": 1.0,
+          "create_event": 1.0,
+          "send_whatsapp": 1.0,
+          "other": 0.95
+        }
       }
     }
   }

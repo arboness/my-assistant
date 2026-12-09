@@ -152,51 +152,87 @@ La app guarda en `data/app/assistant.db` (`DB_PATH`) dos tablas:
 
 ## 5. Modelo scikit-learn
 
-- `TfidfVectorizer(strip_accents="unicode", ngram_range=(1,2), sublinear_tf=True)` +
-  `LogisticRegression(class_weight="balanced")`.
+- TF-IDF de **palabras** (1-2 gramas) unido a TF-IDF de **caracteres** (`char_wb`, 2-5 gramas,
+  `min_df=2`), ambos sin acentos y con `sublinear_tf`, + `LogisticRegression(class_weight="balanced")`.
+  Los n-gramas de caracteres se añadieron en el III para reconocer grafías que no salen en el
+  entrenamiento («whats», «was», «wsp» comparten trozos con «whatsapp»).
 - Particiones oficiales de MASSIVE (train/dev/test). `C` se elige en dev entre {1, 3, 10, 30};
   se reentrena en train+dev y se evalúa en test.
-- Persistencia con `joblib` en `models/intent_classifier.joblib`.
+- Persistencia con `joblib` en `models/intent_classifier.joblib` (3 MB).
 - Si la probabilidad máxima < `CONFIDENCE_THRESHOLD` (0.5) la frase se trata como `other`.
 
-**Métricas en test** (2 960 frases, `reports/metrics.json`): accuracy **0.966**, F1 macro **0.920**.
+**Métricas en test** (2 960 frases, `reports/metrics.json`, C=30): accuracy **0.972**, F1 macro **0.934**
+(el modelo solo de palabras del Proyecto II daba 0.966 y 0.920).
 
 | Clase | Precisión | Recall | F1 | Soporte |
 | --- | --- | --- | --- | --- |
-| send_email | 0.817 | 0.920 | 0.866 | 112 |
-| create_event | 0.814 | 0.880 | 0.846 | 209 |
-| send_whatsapp | 0.978 | 1.000 | 0.989 | 91 |
-| other | 0.986 | 0.974 | 0.980 | 2548 |
+| send_email | 0.858 | 0.920 | 0.888 | 112 |
+| create_event | 0.856 | 0.880 | 0.868 | 209 |
+| send_whatsapp | 0.989 | 1.000 | 0.995 | 91 |
+| other | 0.987 | 0.981 | 0.984 | 2548 |
 
-El F1 casi perfecto de `send_whatsapp` está inflado por venir de plantillas sintéticas. Para
-medirlo de forma honesta (feedback del Proyecto II), `my-assistant evaluate` usa
-`data/real/real_test.csv` (300 frases que nunca se usan para entrenar) y guarda F1 por clase,
-matriz de confusión y los fallos en `reports/real_metrics.json`; con `--with-ai` mide también el LLM.
+### Test fuera de distribución (feedback del Proyecto II)
 
-**Resultado (sklearn), 300 frases:** accuracy **0.453**, F1 macro **0.466**.
+El F1 casi perfecto de `send_whatsapp` está inflado: test y entrenamiento salen de las mismas
+plantillas sintéticas. Para medirlo de forma honesta, `my-assistant evaluate` usa
+`data/real/real_test.csv` (300 frases que nunca se usan para entrenar: 100 escritas por mí y 200
+generadas con ChatGPT) y guarda F1 por clase, matriz de confusión, desglose por autor y los fallos
+en `reports/real_metrics.json`; con `--with-ai` mide también el LLM.
 
-| Clase | F1 test MASSIVE | F1 fuera de distribución | Soporte |
+| F1 | Test MASSIVE | Fuera de distribución, solo palabras (II) | Fuera de distribución, palabras + caracteres (III) |
 | --- | --- | --- | --- |
-| send_email | 0.866 | 0.500 | 10 |
-| create_event | 0.846 | 0.516 | 10 |
-| send_whatsapp | **0.989** | **0.520** | 240 |
-| other | 0.980 | 0.327 | 40 |
+| send_email | 0.888 | 0.500 | 0.514 |
+| create_event | 0.868 | 0.516 | 0.593 |
+| send_whatsapp | **0.995** | **0.520** | **0.630** |
+| other | 0.984 | 0.327 | 0.318 |
+| **F1 macro** | 0.934 | 0.466 | 0.514 |
 
 Recall de `send_whatsapp` por origen de las frases:
 
-| Origen | Frases | Recall WhatsApp |
+| Origen | Frases | Solo palabras | Palabras + caracteres |
+| --- | --- | --- | --- |
+| Escritas por mí (`RA`) | 100 | 0.61 | 0.71 |
+| Generadas con ChatGPT | 140 | 0.18 | 0.32 |
+
+En mis frases, según cómo se escribe «WhatsApp» (aciertos, antes → después):
+
+| `whatsapp` | `wasap` | `wsp` | `was` | `whats` | `wass` |
+| --- | --- | --- | --- | --- | --- |
+| 17/17 → 17/17 | 12/15 → 11/15 | 12/17 → 11/17 | 7/16 → 11/16 | 7/18 → 14/18 | 6/17 → 7/17 |
+
+Conclusiones:
+
+- Confirma el feedback: con las grafías del móvil el modelo cae de 0.995 a 0.52-0.63 de F1 en WhatsApp.
+- Los n-gramas de caracteres ayudan donde la grafía se parece a «whatsapp» («whats», «was») y mejoran
+  también el test de MASSIVE, pero tienen un coste: 12 de las 40 frases `other` que mencionan WhatsApp
+  («borra el chat de whatsapp…») pasan a clasificarse como envío (antes 5).
+- El cambio se decidió después de ver estos errores, así que el test fuera de distribución ya no es del
+  todo independiente de esa decisión (los hiperparámetros sí se eligieron en dev).
+- El límite real son los datos: las frases de WhatsApp de entrenamiento son plantillas. Lo que de verdad
+  lo arregla es reentrenar con frases reales, que es lo que hace `retrain` con las confirmadas en la app.
+
+### sklearn frente al LLM (Groq) en el mismo test
+
+`my-assistant evaluate --with-ai` envía las 300 frases a Groq (`qwen/qwen3.8-27b`), igual que la app:
+
+| F1 | sklearn (palabras + caracteres) | Groq |
 | --- | --- | --- |
-| Escritas por mí (`RA`) | 100 | 0.61 |
-| Generadas con ChatGPT | 140 | 0.18 |
+| send_email | 0.514 | 0.952 |
+| create_event | 0.593 | 1.000 |
+| send_whatsapp | 0.630 | 0.994 |
+| other | 0.318 | 0.974 |
+| **F1 macro** | **0.514** | **0.980** |
+| Accuracy | 0.533 | 0.990 |
 
-Y en mis frases, según cómo se escribe «WhatsApp»: `whatsapp` 17/17, `wasap` 12/15, `wsp` 12/17,
-`was` 7/16, `whats` 7/18 y `wass` 6/17.
+- Groq acierta el 99 % tanto en mis frases como en las generadas con ChatGPT, así que el resultado
+  no depende de que el test lo haya escrito otro LLM.
+- Sus 3 fallos: una frase de WhatsApp tomada por correo y 2 frases `other` que mencionan WhatsApp
+  tomadas por envío.
+- En 2 de las 300 llamadas Groq falló y respondió sklearn (`FallbackAIClient`); se cuentan aparte
+  (`fallbacks` en `reports/real_metrics.json`) y están incluidas en la cifra de Groq.
 
-Confirma el feedback: el modelo reconoce WhatsApp cuando aparece escrito como en las plantillas y
-falla con las grafías del móvil, que son palabras que el TF-IDF de palabras no ha visto nunca: 126 de
-las 240 frases de WhatsApp acaban en `other`. A la vez, 5 de las 40 frases `other` que mencionan
-WhatsApp se clasifican como envío. Por eso en la app **decide el LLM** y sklearn queda como respaldo y
-referencia, y el dashboard vigila las discrepancias entre ambos.
+Esto justifica el diseño de la app: **decide el LLM**, sklearn queda como respaldo cuando el LLM falla
+y como referencia, y el dashboard vigila cuántas veces discrepan.
 
 - `my-assistant retrain` añade al entrenamiento las frases que los usuarios han confirmado en la app
   (etiquetadas por una persona), sin duplicados y excluyendo las del test.

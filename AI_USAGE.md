@@ -10,7 +10,7 @@
 | Uso | Clasificar cada mensaje en una de las tareas (correo, evento, WhatsApp u otra) y extraer en JSON sus campos (destinatario, asunto, fecha, hora, mensaje). El modelo sklearn también predice la tarea en cada mensaje; su predicción se registra para compararla con la del LLM |
 | Modo por defecto | `mock` (regex local, la tarea la decide sklearn), obligatorio en tests/CI |
 | Salvaguardas | Prompt que exige JSON y prohíbe inventar datos; validación de la tarea y de las claves; si el LLM falla decide sklearn y extrae el mock; los campos se validan y normalizan en código; el usuario siempre revisa y confirma antes de ejecutar; timeout de 10 s y límite de peticiones por cliente |
-| Monitorización | El dashboard muestra la latencia, el % de fallback a sklearn y el % de discrepancias sklearn ↔ LLM; `my-assistant evaluate --with-ai` mide también el F1 del LLM con el test fuera de distribución |
+| Monitorización | El dashboard muestra la latencia, el % de fallback a sklearn y el % de discrepancias sklearn ↔ LLM; `my-assistant evaluate --with-ai` mide también el F1 del LLM con el test fuera de distribución (Groq: F1 macro 0.980 frente a 0.514 de sklearn) |
 
 ## IA como herramienta de desarrollo
 
