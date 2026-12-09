@@ -28,7 +28,7 @@ navegador ◄── /api/confirm ◄── ejecutor (SMTP · .ics · wa.me) ◄�
 | | |
 | --- | --- |
 | Repositorio | <https://github.com/arboness/my-assistant> (rama `master`) |
-| Despliegue | <https://my-assistant-gcxk.onrender.com> — chat en `/`, dashboard en [`/dashboard`](https://my-assistant-gcxk.onrender.com/dashboard) (pide `ADMIN_TOKEN`), API en [`/docs`](https://my-assistant-gcxk.onrender.com/docs) |
+| Despliegue | <https://my-assistant-gcxk.onrender.com> — chat en `/`, dashboard en [`/dashboard`](https://my-assistant-gcxk.onrender.com/dashboard) (pide `ADMIN_TOKEN`), API en [`/docs`](https://my-assistant-gcxk.onrender.com/docs). Siempre despierto gracias a un ping cada 10 min (sección 9) |
 | Arranque local | `uv sync`, `uv run my-assistant serve` → <http://127.0.0.1:8000> y <http://127.0.0.1:8000/dashboard> |
 | Con Docker | `docker compose up --build` |
 | Entrenar / inferir | `download → prepare → train → evaluate` y `predict "…"` (sección 4) |
@@ -386,7 +386,20 @@ solo cuando el CI de GitHub ha pasado (`autoDeployTrigger: checksPass`). En Rend
 
 En el despliegue público `EXECUTION_MODE` es siempre `dry_run`: nadie puede enviar correos desde
 tu cuenta. El plan gratuito se duerme tras 15 min sin uso (el primer acceso tarda ~1 min) y su
-disco es efímero: la base de datos SQLite se vacía en cada despliegue.
+disco es efímero: la base de datos SQLite se vacía cada vez que el contenedor se reinicia.
+
+**Servidor siempre despierto.** Un cronjob externo en [cron-job.org](https://cron-job.org) hace
+`GET /health` cada 10 minutos (timeout de 30 s), así que el servicio no llega a dormirse:
+
+- la web responde al instante, sin el minuto de arranque en frío;
+- los datos del dashboard se conservan mientras no haya un nuevo despliegue (al dormirse y
+  despertar, el contenedor arranca de cero y SQLite se vaciaría);
+- `/health` no llama a Groq, no cuenta para el límite de peticiones ni aparece en las métricas;
+- si el ping falla 3 veces seguidas (30 min), cron-job.org avisa por email, y también cuando
+  vuelve a funcionar.
+
+El cronjob vive fuera del repositorio y se desactivará al terminar la corrección para no agotar
+las 750 horas mensuales del plan gratuito de Render.
 
 ## 10. Tests
 
