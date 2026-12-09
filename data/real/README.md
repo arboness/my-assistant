@@ -1,10 +1,29 @@
-# Test set real
+# Test set fuera de distribución
 
-Frases **escritas por personas** (no generadas con plantillas ni con un LLM) para medir el modelo
-de forma honesta. Las frases de WhatsApp de entrenamiento son sintéticas, así que su F1 en el test
-de MASSIVE está inflado; este fichero da una medida sin ese sesgo.
+Frases para medir el modelo **fuera de las plantillas** con las que se generaron las frases de
+WhatsApp de entrenamiento. Su F1 en el test de MASSIVE (0.989) está inflado porque test y train
+salen de las mismas plantillas; este fichero da una medida sin ese sesgo.
 
 **Este conjunto nunca se usa para entrenar**, solo para evaluar.
+
+## Origen de las frases actuales
+
+Las 200 frases actuales (`author=chatgpt`) **las generó ChatGPT** a partir de un prompt que pedía
+variedad de registro y las grafías con que se escribe WhatsApp en el móvil (wasap, wassap, watsap,
+was, wasa, wsp, wpp, guasap, «por whats»…), además de casos difíciles de `other` que mencionan
+WhatsApp sin pedir enviar nada y de correos/eventos parecidos. No son frases de usuarios reales,
+pero sí de un generador distinto e independiente de las plantillas de entrenamiento, y ninguna
+coincide con el dataset de entrenamiento.
+
+| Clase | Frases |
+| --- | --- |
+| send_whatsapp | 140 |
+| other (mencionan WhatsApp) | 40 |
+| send_email | 10 |
+| create_event | 10 |
+
+Lo ideal es ir añadiendo frases escritas por personas con su propio `author` (ver abajo), para
+poder medir también por separado frases reales y generadas.
 
 ## Formato (`real_test.csv`)
 
@@ -23,7 +42,7 @@ apúntame el dentista el jueves a las 5,create_event,RA
 qué tiempo va a hacer mañana,other,RA
 ```
 
-## Cómo recogerlas
+## Cómo añadir frases escritas por personas
 
 - Unas 100–150 frases repartidas entre las cuatro clases, con al menos 30 de `send_whatsapp`.
 - Varios autores: pide a compañeros, amigos y familia que escriban cómo se lo pedirían al asistente,
