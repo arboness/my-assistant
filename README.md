@@ -23,6 +23,30 @@ navegador ──► /api/chat ─┤
 navegador ◄── /api/confirm ◄── ejecutor (SMTP · .ics · wa.me) ◄── usuario confirma ◄────────┘
 ```
 
+## Entrega (Proyecto III)
+
+| | |
+| --- | --- |
+| Repositorio | <https://github.com/arboness/my-assistant> (rama `master`) |
+| Despliegue | `https://<pendiente>.onrender.com` — chat en `/`, dashboard en `/dashboard`, API en `/docs` |
+| Arranque local | `uv sync`, `uv run my-assistant serve` → <http://127.0.0.1:8000> y <http://127.0.0.1:8000/dashboard> |
+| Con Docker | `docker compose up --build` |
+| Entrenar / inferir | `download → prepare → train → evaluate` y `predict "…"` (sección 4) |
+| Evidencias | CI en verde en *Actions* (lint, tests, pipeline desde cero, imagen Docker); el dashboard lee `/api/metrics`, `/api/interactions`, `/api/actions` y `/api/logs` del backend real |
+| Uso de IA | [`AI_USAGE.md`](AI_USAGE.md) |
+| Exposición | [`docs/exposicion.md`](docs/exposicion.md) |
+
+Este repositorio es el mismo del Proyecto II, como pide el enunciado. El del Proyecto I
+(`dsia-26-27-arbones-rodrigo`) era el EDA inicial y no se reutiliza.
+
+Pipeline E2E: **ingesta** (`download`, checksum) → **procesamiento** (`prepare`) → **modelo**
+(sklearn + Groq) → **API** (FastAPI, SQLite) → **dashboard** (`/dashboard`) → **despliegue**
+(Docker + Render, CI).
+
+![Flujo de un mensaje](docs/flujo_mensaje.png)
+
+Otros diagramas en [`docs/`](docs/): el de arquitectura recoge además la visión de futuro (más canales y proveedores).
+
 ## 1. Dominio y datos
 
 - **Dominio:** asistentes conversacionales / comprensión del lenguaje natural (NLU) en español.
@@ -43,7 +67,8 @@ navegador ◄── /api/confirm ◄── ejecutor (SMTP · .ics · wa.me) ◄�
 
 - **Datos sintéticos:** MASSIVE no tiene intención de mensajería instantánea, así que se generan
   600 frases de WhatsApp con plantillas (semilla 42, reparto 70/15/15). Es una limitación conocida:
-  en el III se sustituirán/ampliarán con frases reales recogidas en la app.
+  por eso el III añade un test set de frases reales y reentrena con las frases que los usuarios
+  confirman en la app (sección 5).
 
 **Los datos no se versionan.** `my-assistant download` baja el tarball oficial de MASSIVE 1.1
 (`amazon-massive-nlu-dataset.s3.amazonaws.com`, ~40 MB), extrae solo `es-ES.jsonl` en `data/raw/`
@@ -105,6 +130,8 @@ copy .env.example .env      # AI_PROVIDER=mock por defecto
 uv run my-assistant download                # MASSIVE es-ES -> data/raw/ (verifica SHA-256)
 uv run my-assistant prepare                 # raw -> data/processed/assistant_dataset.csv
 uv run my-assistant train                   # entrena, guarda models/ y reports/metrics.json
+uv run my-assistant evaluate                # F1 con las frases reales -> reports/real_metrics.json
+uv run my-assistant retrain                 # reentrena añadiendo las frases confirmadas en la app
 uv run my-assistant predict "manda un whatsapp a juan que llego tarde"
 uv run my-assistant serve                   # http://127.0.0.1:8000
 ```
@@ -140,7 +167,16 @@ La app guarda en `data/app/assistant.db` (`DB_PATH`) dos tablas:
 | send_whatsapp | 0.978 | 1.000 | 0.989 | 91 |
 | other | 0.986 | 0.974 | 0.980 | 2548 |
 
-El F1 casi perfecto de `send_whatsapp` está inflado por venir de plantillas sintéticas.
+El F1 casi perfecto de `send_whatsapp` está inflado por venir de plantillas sintéticas. Para
+medirlo de forma honesta (feedback del Proyecto II):
+
+- `my-assistant evaluate` usa `data/real/real_test.csv`, frases escritas por personas que nunca se
+  usan para entrenar, y guarda F1 por clase, matriz de confusión y los fallos en
+  `reports/real_metrics.json`; con `--with-ai` mide también el LLM.
+- `my-assistant retrain` añade al entrenamiento las frases que los usuarios han confirmado en la app
+  (etiquetadas por una persona), sin duplicados y excluyendo las del test real.
+
+Cómo recoger las frases: [`data/real/README.md`](data/real/README.md).
 
 ## 6. Borde IA (Groq)
 
@@ -167,7 +203,10 @@ Ambos modos cumplen el contrato tipado `AIClient` (`analyze(text, fallback_inten
 **Robustez:** si falta la clave se usa el mock. Si el proveedor falla (red, cuota, JSON
 inválido o una tarea desconocida), se registra un warning y esa petición la resuelven sklearn
 (tarea) y el mock (campos) mediante `FallbackAIClient`.
-`AI_TIMEOUT` limita cada llamada.
+`AI_TIMEOUT` (10 s) limita cada llamada, para que un proveedor lento no deje al usuario esperando.
+`RATE_LIMIT_PER_MINUTE` (30) limita las peticiones por cliente a `/api/chat`, `/api/analyze`,
+`/api/predict` y `/api/confirm`: al superarlo la API responde **429** con `Retry-After`, lo que
+protege la cuota de Groq en el despliegue público.
 
 Para usar Groq, en `.env`:
 
@@ -295,8 +334,11 @@ SQLite (ciclo de vida y caducidad de acciones, persistencia entre reinicios, fra
 fechas, horas, emails y teléfonos en español, agenda de contactos y la API (`/predict`, `/analyze`,
 chat, confirmación con campos editados, 404/410/422, historial, registro de fallback del LLM) y los
 ejecutores (SMTP falso con STARTTLS/SSL y errores, `.ics` en UTC y de día completo, enlaces de
-Google Calendar y `wa.me`, migración del esquema SQLite). Ningún test hace
-llamadas de red.
+Google Calendar y `wa.me`, migración del esquema SQLite). En el III se añaden las métricas
+agregadas, los endpoints del dashboard y el `ADMIN_TOKEN` (401 sin token, Bearer y `?token=`), los logs
+recientes, la evaluación con frases reales (validación del CSV, F1, matriz de confusión, LLM falso),
+el dataset de reentrenamiento (duplicados y exclusión del test real) y el límite de peticiones (429).
+153 tests; ninguno hace llamadas de red.
 
 ## 11. Integración continua
 

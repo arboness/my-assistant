@@ -34,3 +34,15 @@ qué tiempo va a hacer mañana,other,RA
 
 Además de este fichero, cada acción que un usuario **confirma** en la app queda guardada en SQLite
 como frase etiquetada por una persona; esas sí se usan para reentrenar.
+
+## Evaluar y reentrenar
+
+```powershell
+uv run my-assistant evaluate             # sklearn con estas frases -> reports/real_metrics.json
+uv run my-assistant evaluate --with-ai   # además mide la tarea que decide el LLM (usa la API de Groq)
+uv run my-assistant retrain              # añade las frases confirmadas en la app y reentrena
+```
+
+`retrain` descarta las frases confirmadas que coincidan con alguna de este fichero, para no
+contaminar la evaluación, y al terminar vuelve a ejecutar `evaluate`. El dashboard muestra el F1
+por clase de `reports/real_metrics.json` junto al del test de MASSIVE.
