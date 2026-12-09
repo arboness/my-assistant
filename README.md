@@ -358,11 +358,10 @@ Los mensajes y las acciones contienen datos personales, así que en un despliegu
 (cabecera `Authorization: Bearer <token>`); el dashboard lo pide al abrirse. Sin `ADMIN_TOKEN`
 (desarrollo local) están abiertos. El chat y `/health` siempre son públicos.
 
-Dashboard del despliegue en Render (Groq activo, `dry_run`, F1 de MASSIVE y del test fuera de distribución, logs del contenedor).
-Las capturas son de antes de añadir los n-gramas de caracteres, así que muestran el F1 del modelo anterior (sección 5):
+Dashboard del despliegue en Render (Groq activo, `dry_run`, F1 del modelo actual en MASSIVE y en el test fuera de distribución, logs del contenedor):
 
 ![Dashboard en Render](docs/dashboard_render_1.png)
-![Dashboard en Render: modelo, mensajes, acciones y logs](docs/dashboard_render_2.png)
+![Dashboard en Render: mensajes, acciones y logs](docs/dashboard_render_2.png)
 
 ## 9. Docker y despliegue
 
