@@ -1,4 +1,4 @@
-"""Entrenamiento del clasificador de intención (TF-IDF + LogisticRegression)."""
+"""Entrenamiento del clasificador de intención (TF-IDF de palabras y caracteres + LogisticRegression)."""
 
 from __future__ import annotations
 
@@ -13,25 +13,38 @@ import sklearn
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, f1_score
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
 
 from my_assistant.labels import LABELS
 
 logger = logging.getLogger(__name__)
 
 
-def build_pipeline(C: float = 10.0) -> Pipeline:
-    """Crea el pipeline TF-IDF (1-2 gramas, sin acentos) + regresión logística balanceada.
+def build_pipeline(C: float = 10.0, char_ngrams: bool = True) -> Pipeline:
+    """Crea el pipeline TF-IDF + regresión logística balanceada.
+
+    Combina n-gramas de palabras (1-2) con n-gramas de caracteres (2-5, dentro de cada palabra).
+    Los de caracteres permiten reconocer grafías que no aparecen en el entrenamiento pero comparten
+    trozos con las que sí («wasap», «wsp», «whats» frente a «whatsapp»).
 
     Args:
         C: Inverso de la regularización de ``LogisticRegression``.
+        char_ngrams: Añadir los n-gramas de caracteres (``False`` = modelo del Proyecto II).
 
     Returns:
         Pipeline de sklearn sin entrenar.
     """
+    words = TfidfVectorizer(strip_accents="unicode", ngram_range=(1, 2), sublinear_tf=True)
+    if char_ngrams:
+        chars = TfidfVectorizer(
+            strip_accents="unicode", analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True, min_df=2
+        )
+        features = FeatureUnion([("words", words), ("chars", chars)])
+    else:
+        features = words
     return Pipeline(
         [
-            ("tfidf", TfidfVectorizer(strip_accents="unicode", ngram_range=(1, 2), sublinear_tf=True)),
+            ("tfidf", features),
             ("clf", LogisticRegression(C=C, max_iter=3000, class_weight="balanced")),
         ]
     )

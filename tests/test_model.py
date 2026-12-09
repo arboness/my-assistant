@@ -44,3 +44,32 @@ def test_load_missing_model(tmp_path):
 def test_train_requires_all_partitions(tiny_df, tmp_path):
     with pytest.raises(ValueError):
         train(tiny_df[tiny_df["partition"] == "train"], tmp_path / "m.joblib")
+
+
+def test_pipeline_combines_word_and_char_ngrams():
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.pipeline import FeatureUnion
+
+    from my_assistant.model.train import build_pipeline
+
+    union = build_pipeline().named_steps["tfidf"]
+    assert isinstance(union, FeatureUnion)
+    analyzers = {name: vec.analyzer for name, vec in union.transformer_list}
+    assert analyzers == {"words": "word", "chars": "char_wb"}
+    assert isinstance(build_pipeline(char_ngrams=False).named_steps["tfidf"], TfidfVectorizer)
+
+
+def test_char_ngrams_recognise_unseen_spelling():
+    import pandas as pd
+
+    from my_assistant.model.train import build_pipeline
+
+    train = pd.DataFrame(
+        [("manda un whatsapp a juan", "send_whatsapp"), ("envía un whatsapp a mamá", "send_whatsapp"),
+         ("escribe por whatsapp a laura", "send_whatsapp"), ("envía un correo a juan", "send_email"),
+         ("manda un email a mamá", "send_email"), ("escribe un correo a laura", "send_email")] * 3,
+        columns=["utt", "label"],
+    )
+    pipe = build_pipeline().fit(train["utt"], train["label"])
+    # «whats» no aparece en el entrenamiento, pero comparte n-gramas de caracteres con «whatsapp»
+    assert pipe.predict(["un whats a pedro"])[0] == "send_whatsapp"
