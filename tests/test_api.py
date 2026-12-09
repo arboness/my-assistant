@@ -129,7 +129,8 @@ def test_chat_logs_interaction_and_confirmed_label(tiny_pipeline, tmp_path):
     from my_assistant.storage import Repository
 
     repo = Repository(tmp_path / "app.db")
-    client = TestClient(create_app(service=_service_with_repo(tiny_pipeline, repo), settings=Settings(log_dir=tmp_path)))
+    service = _service_with_repo(tiny_pipeline, repo)
+    client = TestClient(create_app(service=service, settings=Settings(log_dir=tmp_path)))
     text = "manda un whatsapp a mamá diciendo que llego tarde"
     data = client.post("/api/chat", json={"message": text}).json()
     client.post("/api/chat", json={"message": "qué tiempo hace hoy"})
@@ -339,3 +340,64 @@ def test_build_executors_from_settings():
     # live sin credenciales: se simula (y se avisa en el log)
     assert build_executors(Settings(execution_mode="live", smtp_user="", smtp_password="")).mode == "dry_run"
     assert build_executors(Settings(execution_mode="live", smtp_user="u@x.com", smtp_password="p")).mode == "live"
+
+
+# --------------------------------------------------------------------------- día 4: monitorización
+
+
+def test_dashboard_page_served(full_client):
+    r = full_client.get("/dashboard")
+    assert r.status_code == 200
+    assert "Monitorización" in r.text
+
+
+def test_metrics_reflect_usage(full_client):
+    a = full_client.post("/api/chat", json={"message": "manda un whatsapp a mamá diciendo que llego tarde"}).json()
+    b = full_client.post("/api/chat", json={"message": "envía un correo a laura sobre la cena"}).json()
+    full_client.post("/api/chat", json={"message": "qué tiempo hace hoy"})
+    full_client.post("/api/confirm", json={"action_id": a["action_id"], "confirmed": True})
+    full_client.post("/api/confirm", json={"action_id": b["action_id"], "confirmed": False})
+
+    m = full_client.get("/api/metrics").json()
+    assert m["service"]["status"] == "ok"
+    assert m["service"]["execution_mode"] == "dry_run"
+    usage = m["usage"]
+    assert usage["interactions"]["total"] == 3
+    assert usage["interactions"]["by_intent"]["other"] == 1
+    assert usage["interactions"]["by_source"] == {"sklearn": 3}
+    assert usage["interactions"]["latency_ms"]["p95"] >= usage["interactions"]["latency_ms"]["p50"] >= 0
+    assert usage["actions"]["by_status"] == {"confirmed": 1, "cancelled": 1}
+    assert usage["actions"]["by_execution"] == {"ready": 1}
+    assert usage["actions"]["confirmation_rate"] == 0.5
+    assert len(usage["interactions"]["per_day"]) == 14
+    # el modelo real tiene metrics.json versionado
+    assert m["model"]["test_f1_macro"] > 0.8
+    assert set(m["model"]["f1_per_class"]) == {"send_email", "create_event", "send_whatsapp", "other"}
+
+
+def test_interactions_and_logs_endpoints(full_client):
+    full_client.post("/api/chat", json={"message": "envía un correo a laura"})
+    rows = full_client.get("/api/interactions", params={"limit": 5}).json()
+    assert rows[0]["text"] == "envía un correo a laura"
+    logs = full_client.get("/api/logs", params={"limit": 50}).json()
+    assert any("Tarea=" in line["message"] for line in logs)
+    assert all(line["level"] in {"WARNING", "ERROR"} for line in full_client.get("/api/logs?level=WARNING").json())
+    assert full_client.get("/api/logs", params={"level": "TRACE"}).status_code == 422
+
+
+def test_admin_token_protects_operation_data(tiny_pipeline, tmp_path):
+    from my_assistant.ai.client import MockAIClient
+    from my_assistant.assistant.service import AssistantService
+    from my_assistant.model.predict import IntentClassifier
+
+    service = AssistantService(IntentClassifier(tiny_pipeline, threshold=0.0), MockAIClient())
+    client = TestClient(create_app(service=service, settings=Settings(log_dir=tmp_path, admin_token="s3cret")))
+    for path in ("/api/metrics", "/api/logs", "/api/interactions", "/api/actions"):
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers={"Authorization": "Bearer mal"}).status_code == 401
+        assert client.get(path, headers={"Authorization": "Bearer s3cret"}).status_code == 200
+    assert client.get("/api/metrics", params={"token": "s3cret"}).status_code == 200
+    # el chat, la salud y el dashboard (la página) siguen siendo públicos
+    assert client.get("/health").status_code == 200
+    assert client.get("/dashboard").status_code == 200
+    assert client.post("/api/chat", json={"message": "hola"}).status_code == 200

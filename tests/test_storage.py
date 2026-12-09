@@ -135,3 +135,33 @@ def test_record_execution_and_migration_of_old_db(tmp_path):
     assert action["execution_status"] == "sent"
     assert action["execution"]["message"] == "ok"
     repo.close()
+
+
+def test_stats_aggregates(repo, clock):
+    _log(repo, intent="send_email", latency_ms=10)
+    _log(repo, intent="send_whatsapp", intent_source="groq", sklearn_intent="send_email", latency_ms=30)
+    _log(repo, intent="other", intent_source="sklearn", provider="groq", fallback=True, latency_ms=20)
+    ok = repo.create_action(intent="send_email", fields={}, ttl=timedelta(minutes=30))
+    repo.create_action(intent="send_email", fields={}, ttl=timedelta(minutes=30))
+    repo.resolve_action(ok, confirmed=True)
+    repo.record_execution(ok, {"status": "simulated"})
+
+    s = repo.stats(days=7)
+    i, a = s["interactions"], s["actions"]
+    assert i["total"] == 3
+    assert i["by_source"] == {"sklearn": 2, "groq": 1}
+    assert i["fallback"] == 1 and i["fallback_rate"] == round(1 / 3, 4)
+    assert i["disagreements"] == 1 and i["disagreement_rate"] == 1.0
+    assert i["latency_ms"]["p50"] == 20.0 and i["latency_ms"]["p95"] == 30.0
+    assert i["per_day"][-1] == {"day": "2026-12-06", "count": 3}
+    assert len(i["per_day"]) == 7
+    assert a["by_status"] == {"confirmed": 1, "pending": 1}
+    assert a["by_execution"] == {"simulated": 1}
+    assert a["confirmation_rate"] == 1.0
+
+
+def test_stats_empty(repo):
+    s = repo.stats()
+    assert s["interactions"]["total"] == 0
+    assert s["interactions"]["latency_ms"] == {"p50": 0.0, "p95": 0.0}
+    assert s["actions"]["confirmation_rate"] == 0.0
