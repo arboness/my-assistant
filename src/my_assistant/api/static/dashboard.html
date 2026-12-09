@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monitorización · My Assistant</title>
+  <style>
+    :root {
+      --bg: #f4f5f7; --panel: #ffffff; --text: #1d1f23; --muted: #6b7280; --border: #e3e5e9;
+      --accent: #2563eb; --accent-soft: #dbe6fd; --ok: #16a34a; --warn: #b45309; --danger: #dc2626;
+      --c-email: #2563eb; --c-event: #7c3aed; --c-wa: #16a34a; --c-other: #9ca3af;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111317; --panel: #1a1d22; --text: #e8eaed; --muted: #9aa0a6; --border: #2e333b;
+        --accent: #3b82f6; --accent-soft: #1e3a6b; --warn: #fbbf24; --c-other: #6b7280;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+           font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; }
+    header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding: 18px 0 14px; }
+    header h1 { font-size: 20px; margin: 0; }
+    header .sub { color: var(--muted); font-size: 13px; flex: 1; }
+    header a { color: var(--accent); text-decoration: none; font-size: 13px; }
+    .grid { display: grid; gap: 12px; }
+    .status { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 12px; }
+    .two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-top: 12px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+    .panel h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .label { font-size: 12px; color: var(--muted); }
+    .value { font-size: 18px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+    .kpi .value { font-size: 26px; }
+    .kpi .hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+    .dot.ok { background: var(--ok); } .dot.bad { background: var(--danger); }
+    .bars { display: flex; flex-direction: column; gap: 8px; }
+    .bar-row { display: grid; grid-template-columns: 130px 1fr 48px; gap: 8px; align-items: center; font-size: 13px; }
+    .bar-track { background: var(--bg); border-radius: 6px; height: 14px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 6px; background: var(--accent); }
+    .bar-row .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    svg.timeline { width: 100%; height: 150px; display: block; }
+    svg.timeline text { fill: var(--muted); font-size: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tr.diff td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+    .scroll { overflow-x: auto; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--accent-soft); white-space: nowrap; }
+    .tag.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+    .tag.warn { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+    .tag.bad { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+    .muted { color: var(--muted); }
+    .logs { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .logs .WARNING { color: var(--warn); } .logs .ERROR { color: var(--danger); }
+    .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    select, input, button { font: inherit; font-size: 13px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+    button { cursor: pointer; }
+    #auth { display: none; margin-top: 12px; }
+    #auth form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    @media (max-width: 520px) { .bar-row { grid-template-columns: 96px 1fr 40px; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Monitorización</h1>
+    <span class="sub" id="updated">Cargando…</span>
+    <label class="label"><input type="checkbox" id="auto" checked> auto (10 s)</label>
+    <a href="/">← Chat</a>
+    <a href="/docs">API</a>
+  </header>
+
+  <div id="auth" class="panel">
+    <h2>Acceso</h2>
+    <form id="auth-form">
+      <span>Este despliegue está protegido. Introduce el <code>ADMIN_TOKEN</code>:</span>
+      <input id="token" type="password" autocomplete="off" required>
+      <button type="submit">Entrar</button>
+    </form>
+  </div>
+
+  <div id="content">
+    <section class="grid status" id="status"></section>
+    <section class="grid kpis" id="kpis"></section>
+
+    <section class="grid two">
+      <div class="panel"><h2>Mensajes por día</h2><div id="timeline"></div></div>
+      <div class="panel"><h2>Tareas detectadas</h2><div class="bars" id="intents"></div></div>
+    </section>
+
+    <section class="grid two">
+      <div class="panel"><h2>Estado de las acciones</h2><div class="bars" id="actions-status"></div></div>
+      <div class="panel"><h2>Resultado de la ejecución</h2><div class="bars" id="actions-exec"></div></div>
+    </section>
+
+    <section class="grid two">
+      <div class="panel">
+        <h2>Modelo sklearn · F1 por clase</h2>
+        <div class="scroll"><table id="model"></table></div>
+        <div class="note" id="model-note"></div>
+      </div>
+      <div class="panel">
+        <h2>Quién decide la tarea</h2>
+        <div class="bars" id="sources"></div>
+        <div class="note">Con Groq activo, el LLM decide y sklearn queda como referencia y respaldo.
+          Las filas resaltadas abajo son discrepancias entre ambos.</div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:12px">
+      <h2>Últimos mensajes</h2>
+      <div class="scroll"><table id="interactions"></table></div>
+    </section>
+
+    <section class="grid two">
+      <div class="panel">
+        <h2>Últimas acciones</h2>
+        <div class="scroll"><table id="actions"></table></div>
+      </div>
+      <div class="panel">
+        <h2>Logs recientes</h2>
+        <div class="toolbar">
+          <select id="level" aria-label="Nivel mínimo">
+            <option>INFO</option><option>WARNING</option><option>ERROR</option>
+          </select>
+        </div>
+        <div class="logs" id="logs"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+const LABELS = { send_email: "Correo", create_event: "Evento", send_whatsapp: "WhatsApp", other: "Fuera de alcance" };
+const COLORS = { send_email: "var(--c-email)", create_event: "var(--c-event)", send_whatsapp: "var(--c-wa)", other: "var(--c-other)" };
+const STATUS = { pending: "Pendiente", confirmed: "Confirmada", cancelled: "Cancelada", expired: "Caducada" };
+const EXEC = { sent: "Enviado", ready: "Enlace listo", simulated: "Simulado", failed: "Fallido" };
+const EXEC_TAG = { sent: "ok", ready: "ok", simulated: "warn", failed: "bad" };
+const $ = id => document.getElementById(id);
+
+function getToken() { try { return sessionStorage.getItem("adminToken") || ""; } catch { return ""; } }
+function setToken(t) { try { sessionStorage.setItem("adminToken", t); } catch { /* sin almacenamiento */ } }
+
+async function api(path) {
+  const token = getToken();
+  const r = await fetch(path, { headers: token ? { Authorization: "Bearer " + token } : {} });
+  if (r.status === 401) { const e = new Error("401"); e.auth = true; throw e; }
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+const el = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children);
+  return n;
+};
+const pct = x => (x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0) + " %";
+const time = iso => iso ? new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" }) : "—";
+const ms = v => v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
+const uptime = s => s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${(s / 3600).toFixed(1)} h` : `${(s / 86400).toFixed(1)} d`;
+
+function tile(label, value, extra) {
+  const v = el("div", { className: "value" });
+  if (extra && extra.dot) v.append(el("span", { className: "dot " + extra.dot }));
+  v.append(value);
+  return el("div", { className: "panel" }, el("div", { className: "label", textContent: label }), v);
+}
+
+function kpi(label, value, hint) {
+  return el("div", { className: "panel kpi" },
+    el("div", { className: "label", textContent: label }),
+    el("div", { className: "value", textContent: value }),
+    el("div", { className: "hint", textContent: hint || "" }));
+}
+
+function bars(container, entries, colorFor) {
+  const total = entries.reduce((a, [, n]) => a + n, 0);
+  container.replaceChildren();
+  if (!total) { container.append(el("div", { className: "muted", textContent: "Sin datos todavía." })); return; }
+  const max = Math.max(...entries.map(([, n]) => n));
+  for (const [key, n, label] of entries) {
+    const fill = el("div", { className: "bar-fill" });
+    fill.style.width = (n / max * 100) + "%";
+    if (colorFor) fill.style.background = colorFor(key);
+    container.append(el("div", { className: "bar-row" },
+      el("span", { textContent: label || key }),
+      el("div", { className: "bar-track" }, fill),
+      el("span", { className: "n", textContent: n })));
+  }
+}
+
+function timeline(container, series) {
+  const W = 600, H = 150, pad = 18, max = Math.max(1, ...series.map(d => d.count));
+  const bw = (W - pad * 2) / series.length;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("class", "timeline");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Mensajes por día");
+  series.forEach((d, i) => {
+    const h = (H - pad * 2) * d.count / max;
+    const r = document.createElementNS(ns, "rect");
+    Object.entries({ x: pad + i * bw + 2, y: H - pad - h, width: Math.max(1, bw - 4), height: h, rx: 3, fill: "var(--accent)" })
+      .forEach(([k, v]) => r.setAttribute(k, v));
+    const t = document.createElementNS(ns, "title");
+    t.textContent = `${d.day}: ${d.count}`;
+    r.append(t);
+    svg.append(r);
+    if (i % Math.ceil(series.length / 7) === 0 || i === series.length - 1) {
+      const lbl = document.createElementNS(ns, "text");
+      lbl.setAttribute("x", pad + i * bw + bw / 2);
+      lbl.setAttribute("y", H - 4);
+      lbl.setAttribute("text-anchor", "middle");
+      lbl.textContent = d.day.slice(8, 10) + "/" + d.day.slice(5, 7);
+      svg.append(lbl);
+    }
+    if (d.count) {
+      const v = document.createElementNS(ns, "text");
+      v.setAttribute("x", pad + i * bw + bw / 2);
+      v.setAttribute("y", H - pad - h - 3);
+      v.setAttribute("text-anchor", "middle");
+      v.textContent = d.count;
+      svg.append(v);
+    }
+  });
+  container.replaceChildren(svg);
+}
+
+function table(node, headers, rows) {
+  node.replaceChildren(el("thead", {}, el("tr", {}, ...headers.map(h => el("th", { textContent: h })))));
+  const body = el("tbody");
+  if (!rows.length) body.append(el("tr", {}, el("td", { colSpan: headers.length, className: "muted", textContent: "Sin datos todavía." })));
+  rows.forEach(r => body.append(r));
+  node.append(body);
+}
+
+function renderMetrics(m) {
+  const s = m.service, u = m.usage, i = u.interactions, a = u.actions;
+  $("status").replaceChildren(
+    tile("Estado", "Operativo", { dot: "ok" }),
+    tile("Versión", s.version),
+    tile("Proveedor IA", s.provider + (s.ai_model ? ` · ${s.ai_model}` : "")),
+    tile("Ejecución", s.execution_mode === "live" ? "live (envía correos)" : "dry_run (simulado)"),
+    tile("En marcha", uptime(s.uptime_s)),
+    tile("Contactos", String(s.contacts)),
+  );
+  $("kpis").replaceChildren(
+    kpi("Mensajes", String(i.total), `${i.llm_decisions} decididos por el LLM`),
+    kpi("Tasa de confirmación", pct(a.confirmation_rate), "confirmadas / resueltas"),
+    kpi("Latencia p50 · p95", `${ms(i.latency_ms.p50)} · ${ms(i.latency_ms.p95)}`, "sklearn + IA, por mensaje"),
+    kpi("Fallback a sklearn", pct(i.fallback_rate), `${i.fallback} veces falló el LLM`),
+    kpi("Discrepancias", pct(i.disagreement_rate), `${i.disagreements} entre sklearn y el LLM`),
+  );
+  timeline($("timeline"), i.per_day);
+  bars($("intents"), Object.keys(LABELS).map(k => [k, i.by_intent[k] || 0, LABELS[k]]), k => COLORS[k]);
+  bars($("actions-status"), Object.keys(STATUS).map(k => [k, a.by_status[k] || 0, STATUS[k]]));
+  bars($("actions-exec"), Object.keys(EXEC).map(k => [k, a.by_execution[k] || 0, EXEC[k]]),
+    k => ({ sent: "var(--ok)", ready: "var(--ok)", simulated: "var(--warn)", failed: "var(--danger)" })[k]);
+  bars($("sources"), Object.entries(i.by_source).map(([k, n]) => [k, n, k === "sklearn" ? "sklearn" : `LLM (${k})`]));
+
+  const real = m.real_eval && m.real_eval.n ? m.real_eval : null;
+  const model = m.model;
+  const rows = Object.keys(LABELS).map(k => el("tr", {},
+    el("td", { textContent: LABELS[k] }),
+    el("td", { className: "num", textContent: model && model.f1_per_class[k] != null ? model.f1_per_class[k].toFixed(3) : "—" }),
+    el("td", { className: "num", textContent: real && real.f1_per_class[k] != null ? real.f1_per_class[k].toFixed(3) : "—" })));
+  if (model) rows.push(el("tr", {}, el("td", { innerHTML: "<b>F1 macro</b>" }),
+    el("td", { className: "num", textContent: model.test_f1_macro.toFixed(3) }),
+    el("td", { className: "num", textContent: real ? real.f1_macro.toFixed(3) : "—" })));
+  table($("model"), ["Clase", "Test MASSIVE", "Frases reales"], rows);
+  $("model-note").textContent = (model ? `Entrenado ${time(model.trained_at)} · C=${model.best_C} · umbral ${model.threshold}. ` : "")
+    + (real ? `Frases reales: ${real.n} (evaluado ${time(real.evaluated_at)}).`
+            : "Frases reales: pendiente (rellena data/real/real_test.csv y ejecuta my-assistant evaluate).");
+}
+
+function renderInteractions(list) {
+  table($("interactions"), ["Hora", "Mensaje", "sklearn", "Final", "Decide", "Latencia"], list.map(r => {
+    const tr = el("tr", {},
+      el("td", { className: "num", textContent: time(r.created_at) }),
+      el("td", { textContent: r.text }),
+      el("td", { textContent: `${LABELS[r.sklearn_intent] || r.sklearn_intent} (${Math.round(r.sklearn_confidence * 100)} %)` }),
+      el("td", {}, el("span", { className: "tag", textContent: LABELS[r.intent] || r.intent })),
+      el("td", { textContent: r.fallback ? `${r.intent_source} (fallback)` : r.intent_source }),
+      el("td", { className: "num", textContent: ms(r.latency_ms) }));
+    if (r.intent_source !== "sklearn" && r.intent !== r.sklearn_intent) tr.className = "diff";
+    return tr;
+  }));
+}
+
+function renderActions(list) {
+  table($("actions"), ["Hora", "Tarea", "Estado", "Ejecución"], list.map(a => el("tr", {},
+    el("td", { className: "num", textContent: time(a.created_at) }),
+    el("td", { textContent: LABELS[a.intent] || a.intent }),
+    el("td", {}, el("span", { className: "tag", textContent: STATUS[a.status] || a.status })),
+    el("td", {}, a.execution_status
+      ? el("span", { className: "tag " + (EXEC_TAG[a.execution_status] || ""), textContent: EXEC[a.execution_status] || a.execution_status })
+      : el("span", { className: "muted", textContent: "—" })))));
+}
+
+function renderLogs(list) {
+  $("logs").replaceChildren(...(list.length ? list.map(l => el("div", { className: l.level,
+    textContent: `${l.time.slice(11, 19)} ${l.level.padEnd(7)} ${l.logger}  ${l.message}` }))
+    : [el("span", { className: "muted", textContent: "Sin logs." })]));
+}
+
+async function refresh() {
+  try {
+    const [m, inter, acts, logs] = await Promise.all([
+      api("/api/metrics"), api("/api/interactions?limit=15"), api("/api/actions?limit=10"),
+      api(`/api/logs?limit=80&level=${$("level").value}`),
+    ]);
+    $("auth").style.display = "none";
+    $("content").style.display = "";
+    renderMetrics(m); renderInteractions(inter); renderActions(acts); renderLogs(logs);
+    $("updated").textContent = "Actualizado " + new Date().toLocaleTimeString("es-ES");
+  } catch (e) {
+    if (e.auth) {
+      $("auth").style.display = "block";
+      $("content").style.display = "none";
+      $("updated").textContent = "Protegido con token";
+    } else {
+      $("status").replaceChildren(tile("Estado", "Sin respuesta del backend", { dot: "bad" }));
+      $("updated").textContent = "Error al actualizar (" + e.message + ")";
+    }
+  }
+}
+
+$("auth-form").addEventListener("submit", e => { e.preventDefault(); setToken($("token").value.trim()); refresh(); });
+$("level").addEventListener("change", refresh);
+setInterval(() => { if ($("auto").checked && !document.hidden) refresh(); }, 10000);
+refresh();
+</script>
+</body>
+</html>
