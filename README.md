@@ -358,7 +358,9 @@ Los mensajes y las acciones contienen datos personales, así que en un despliegu
 (cabecera `Authorization: Bearer <token>`); el dashboard lo pide al abrirse. Sin `ADMIN_TOKEN`
 (desarrollo local) están abiertos. El chat y `/health` siempre son públicos.
 
-Dashboard del despliegue en Render (Groq activo, `dry_run`, F1 del modelo actual en MASSIVE y en el test fuera de distribución, logs del contenedor):
+Dashboard del despliegue en Render tras enviar desde el chat «Manda un correo a juan, llego sobre las 14:00»
+y confirmarlo: Groq decide la tarea (sklearn coincide con un 99 %), la acción queda confirmada y, al estar en
+`dry_run`, el correo se simula; se ven también la latencia, el F1 del modelo actual y los logs del contenedor:
 
 ![Dashboard en Render](docs/dashboard_render_1.png)
 ![Dashboard en Render: mensajes, acciones y logs](docs/dashboard_render_2.png)
