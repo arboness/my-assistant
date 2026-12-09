@@ -9,11 +9,12 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from my_assistant.ai.client import build_ai_client
+from my_assistant.api.ratelimit import RateLimiter
 from my_assistant.api.schemas import (
     AnalyzeResponse,
     ChatRequest,
@@ -151,6 +152,25 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
         description="Asistente que propone enviar correos, crear eventos y mandar WhatsApps (sklearn + Groq).",
     )
     app.state.service = svc
+    limiter = RateLimiter(settings.rate_limit_per_minute)
+    limited_paths = {"/api/chat", "/api/analyze", "/api/predict", "/api/confirm"}
+
+    @app.middleware("http")
+    async def rate_limit(request: Request, call_next):
+        """Devuelve 429 si un cliente supera ``RATE_LIMIT_PER_MINUTE`` en los endpoints que usan el modelo."""
+        if request.method == "POST" and request.url.path in limited_paths:
+            # Detrás del proxy de Render la IP real llega en X-Forwarded-For
+            forwarded = request.headers.get("x-forwarded-for", "")
+            client = forwarded.split(",")[0].strip() or (request.client.host if request.client else "?")
+            wait = limiter.check(client)
+            if wait:
+                logger.warning("Rate limit superado por %s en %s", client, request.url.path)
+                return JSONResponse(
+                    {"detail": "Demasiadas peticiones; espera un momento."},
+                    status_code=429,
+                    headers={"Retry-After": str(int(wait) + 1)},
+                )
+        return await call_next(request)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/", include_in_schema=False)

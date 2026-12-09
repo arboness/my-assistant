@@ -53,7 +53,7 @@ class Settings:
     # Borde IA: mock | groq
     ai_provider: str = field(default_factory=lambda: (os.getenv("AI_PROVIDER") or "mock"))
     ai_timeout: float = field(
-        default_factory=lambda: float(os.getenv("AI_TIMEOUT") or "30")
+        default_factory=lambda: float(os.getenv("AI_TIMEOUT") or "10")
     )
     # Groq
     groq_api_key: str | None = field(default_factory=lambda: os.getenv("GROQ_API_KEY"))
@@ -91,6 +91,9 @@ class Settings:
     real_metrics_path: Path = field(
         default_factory=lambda: _path_env("REAL_METRICS_PATH", PROJECT_ROOT / "reports" / "real_metrics.json")
     )
+
+    # Peticiones por minuto y cliente a los endpoints del modelo (0 = sin límite)
+    rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_PER_MINUTE") or "30"))
 
     # Token para el dashboard y los datos de operación; vacío = sin protección (solo en local)
     admin_token: str = field(default_factory=lambda: os.getenv("ADMIN_TOKEN") or "", repr=False)

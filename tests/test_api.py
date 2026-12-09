@@ -401,3 +401,36 @@ def test_admin_token_protects_operation_data(tiny_pipeline, tmp_path):
     assert client.get("/health").status_code == 200
     assert client.get("/dashboard").status_code == 200
     assert client.post("/api/chat", json={"message": "hola"}).status_code == 200
+
+
+# --------------------------------------------------------------------------- día 5: robustez
+
+
+def test_rate_limit_returns_429(tiny_pipeline, tmp_path):
+    from my_assistant.ai.client import MockAIClient
+    from my_assistant.assistant.service import AssistantService
+    from my_assistant.model.predict import IntentClassifier
+
+    service = AssistantService(IntentClassifier(tiny_pipeline, threshold=0.0), MockAIClient())
+    client = TestClient(create_app(service=service, settings=Settings(log_dir=tmp_path, rate_limit_per_minute=2)))
+    assert client.post("/api/predict", json={"text": "hola"}).status_code == 200
+    assert client.post("/api/predict", json={"text": "hola"}).status_code == 200
+    r = client.post("/api/predict", json={"text": "hola"})
+    assert r.status_code == 429
+    assert int(r.headers["Retry-After"]) >= 1
+    # otra IP (detrás de un proxy) tiene su propio cupo; las rutas de lectura no se limitan
+    assert client.post("/api/predict", json={"text": "hola"}, headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 200
+    assert client.get("/health").status_code == 200
+
+
+def test_metrics_include_real_eval_when_available(full_client, tmp_path):
+    import json as _json
+
+    from my_assistant.config import Settings as _S
+
+    path = _S().real_metrics_path
+    if path.exists():
+        assert full_client.get("/api/metrics").json()["real_eval"]["n"] > 0
+    else:
+        assert full_client.get("/api/metrics").json()["real_eval"] is None
+    _json.dumps(full_client.get("/api/metrics").json())
