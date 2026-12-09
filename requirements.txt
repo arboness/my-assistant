@@ -9,5 +9,6 @@ uvicorn[standard]>=0.54.0
 # Desarrollo / tests
 pytest>=9.2.0
 httpx>=0.28.1
+ruff>=0.17.6
 # Notebooks de EDA
 ipykernel>=7.4.0
