@@ -84,7 +84,7 @@ class Settings:
     smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD") or "", repr=False)
     smtp_from: str = field(default_factory=lambda: os.getenv("SMTP_FROM") or "")
 
-    # Evaluación con frases reales (data/real/real_test.csv -> reports/real_metrics.json)
+    # Evaluación fuera de distribución (data/real/real_test.csv -> reports/real_metrics.json)
     real_test_path: Path = field(
         default_factory=lambda: _path_env("REAL_TEST_PATH", PROJECT_ROOT / "data" / "real" / "real_test.csv")
     )

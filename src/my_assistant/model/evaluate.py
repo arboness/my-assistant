@@ -1,6 +1,6 @@
-"""Evaluación honesta con frases reales y reentrenamiento con las acciones confirmadas.
+"""Evaluación fuera de distribución y reentrenamiento con las acciones confirmadas.
 
-* ``data/real/real_test.csv``: frases escritas por personas (no por plantillas). Solo se usan para
+* ``data/real/real_test.csv``: frases independientes de las plantillas de entrenamiento. Solo se usan para
   evaluar; dan un F1 sin el sesgo de las frases sintéticas de WhatsApp.
 * Las acciones **confirmadas** en la app (SQLite) son frases etiquetadas por una persona: se añaden
   al entrenamiento con ``retrain``, excluyendo las que estén en el test real para no contaminarlo.
@@ -28,7 +28,7 @@ def _norm(text: str) -> str:
 
 
 def load_real(path: Path) -> pd.DataFrame:
-    """Carga y valida el test set de frases reales.
+    """Carga y valida el test set fuera de distribución.
 
     Args:
         path: CSV con columnas ``text`` y ``label`` (``author`` opcional).
@@ -75,7 +75,7 @@ def _scores(y_true: list[str], y_pred: list[str]) -> dict:
 def evaluate_real(
     classifier: IntentClassifier, df: pd.DataFrame, ai_client: AIClient | None = None, max_errors: int = 30
 ) -> dict:
-    """Evalúa sklearn (y opcionalmente el LLM) sobre las frases reales.
+    """Evalúa sklearn (y opcionalmente el LLM) sobre el test fuera de distribución.
 
     Args:
         classifier: Modelo sklearn con su umbral de confianza.

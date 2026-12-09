@@ -70,7 +70,7 @@ def cmd_train(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _evaluate_real(settings: Settings, with_ai: bool = False) -> dict:
-    """Evalúa el modelo guardado con las frases reales y escribe ``reports/real_metrics.json``."""
+    """Evalúa el modelo guardado con el test fuera de distribución y escribe ``reports/real_metrics.json``."""
     from my_assistant.model.evaluate import evaluate_real, load_real
     from my_assistant.model.predict import IntentClassifier
 
@@ -88,7 +88,7 @@ def _evaluate_real(settings: Settings, with_ai: bool = False) -> dict:
 
 
 def cmd_evaluate(args: argparse.Namespace, settings: Settings) -> int:
-    """Evalúa el modelo con las frases reales (``data/real/real_test.csv``).
+    """Evalúa el modelo con el test fuera de distribución (``data/real/real_test.csv``).
 
     Args:
         args: Argumentos (``with_ai``: medir también la tarea que decide el LLM).
@@ -134,7 +134,7 @@ def cmd_retrain(args: argparse.Namespace, settings: Settings) -> int:
     try:
         summary["real_f1_macro"] = _evaluate_real(settings)["f1_macro"]
     except (FileNotFoundError, ValueError) as exc:
-        logger.warning("Sin evaluación con frases reales: %s", exc)
+        logger.warning("Sin evaluación fuera de distribución: %s", exc)
     print(json.dumps(summary, indent=2))
     return 0
 
@@ -195,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("train", help="Entrena el clasificador sklearn y guarda modelo + métricas")
     p.set_defaults(func=cmd_train)
 
-    p = sub.add_parser("evaluate", help="Evalúa el modelo con las frases reales -> reports/real_metrics.json")
+    p = sub.add_parser("evaluate", help="Evalúa el modelo fuera de distribución -> reports/real_metrics.json")
     p.add_argument("--with-ai", action="store_true", help="Medir también la tarea que decide el LLM (usa la API)")
     p.set_defaults(func=cmd_evaluate)
 

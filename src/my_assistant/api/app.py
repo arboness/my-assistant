@@ -248,7 +248,7 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
 
     @app.get("/api/metrics", dependencies=admin)
     def metrics(days: int = Query(14, ge=1, le=90)) -> dict:
-        """Métricas de operación: servicio, modelo, evaluación con frases reales y uso."""
+        """Métricas de operación: servicio, modelo, evaluación fuera de distribución y uso."""
         svc.repository.expire_pending()
         return {
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),

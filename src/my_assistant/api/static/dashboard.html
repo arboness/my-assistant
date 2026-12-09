@@ -272,10 +272,10 @@ function renderMetrics(m) {
   if (model) rows.push(el("tr", {}, el("td", { innerHTML: "<b>F1 macro</b>" }),
     el("td", { className: "num", textContent: model.test_f1_macro.toFixed(3) }),
     el("td", { className: "num", textContent: real ? real.f1_macro.toFixed(3) : "—" })));
-  table($("model"), ["Clase", "Test MASSIVE", "Frases reales"], rows);
+  table($("model"), ["Clase", "Test MASSIVE", "Fuera de distribución"], rows);
   $("model-note").textContent = (model ? `Entrenado ${time(model.trained_at)} · C=${model.best_C} · umbral ${model.threshold}. ` : "")
-    + (real ? `Frases reales: ${real.n} (evaluado ${time(real.evaluated_at)}).`
-            : "Frases reales: pendiente (rellena data/real/real_test.csv y ejecuta my-assistant evaluate).");
+    + (real ? `Fuera de distribución: ${real.n} frases (evaluado ${time(real.evaluated_at)}).`
+            : "Fuera de distribución: pendiente (rellena data/real/real_test.csv y ejecuta my-assistant evaluate).");
 }
 
 function renderInteractions(list) {
