@@ -1,0 +1,23 @@
+# Arranque local con Docker:  docker compose up --build  ->  http://localhost:8000 (chat) y /dashboard
+services:
+  app:
+    build: .
+    image: my-assistant:latest
+    ports:
+      - "8000:8000"
+    # .env es opcional: sin él la app arranca en modo mock y dry_run
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dentro del contenedor las rutas son las de la imagen, no las del .env local
+      DB_PATH: /app/data/app/assistant.db
+      CONTACTS_PATH: /app/data/app/contacts.json
+      LOG_DIR: /app/logs
+    volumes:
+      # La base de datos SQLite (y una agenda propia, si la copias aquí) sobreviven a los reinicios
+      - app-data:/app/data/app
+    restart: unless-stopped
+
+volumes:
+  app-data:

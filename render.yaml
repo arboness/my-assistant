@@ -1,0 +1,25 @@
+# Blueprint de Render: en el panel de Render, New > Blueprint y elige este repositorio.
+# Construye el Dockerfile y despliega solo cuando el CI de GitHub ha pasado (checksPass).
+services:
+  - type: web
+    name: my-assistant
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false # se introduce a mano en el panel de Render; nunca en el repositorio
+      - key: AI_TIMEOUT
+        value: "10"
+      # Despliegue público: nunca enviar correos de verdad desde aquí
+      - key: EXECUTION_MODE
+        value: dry_run
+      # Protege el dashboard y los datos de operación; Render genera un valor aleatorio
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "20"
