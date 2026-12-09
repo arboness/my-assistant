@@ -28,12 +28,13 @@ navegador ◄── /api/confirm ◄── ejecutor (SMTP · .ics · wa.me) ◄�
 | | |
 | --- | --- |
 | Repositorio | <https://github.com/arboness/my-assistant> (rama `master`) |
-| Despliegue | `https://<pendiente>.onrender.com` — chat en `/`, dashboard en `/dashboard`, API en `/docs` |
+| Despliegue | <https://my-assistant-gcxk.onrender.com> — chat en `/`, dashboard en [`/dashboard`](https://my-assistant-gcxk.onrender.com/dashboard) (pide `ADMIN_TOKEN`), API en [`/docs`](https://my-assistant-gcxk.onrender.com/docs) |
 | Arranque local | `uv sync`, `uv run my-assistant serve` → <http://127.0.0.1:8000> y <http://127.0.0.1:8000/dashboard> |
 | Con Docker | `docker compose up --build` |
 | Entrenar / inferir | `download → prepare → train → evaluate` y `predict "…"` (sección 4) |
 | Evidencias | CI en verde en *Actions* (lint, tests, pipeline desde cero, imagen Docker); el dashboard lee `/api/metrics`, `/api/interactions`, `/api/actions` y `/api/logs` del backend real |
 | Uso de IA | [`AI_USAGE.md`](AI_USAGE.md) |
+| Presentación | [`docs/presentacion.pdf`](docs/presentacion.pdf) |
 
 Este repositorio es el mismo del Proyecto II, como pide el enunciado. El del Proyecto I
 (`dsia-26-27-arbones-rodrigo`) era el EDA inicial y no se reutiliza.
@@ -321,6 +322,11 @@ Los mensajes y las acciones contienen datos personales, así que en un despliegu
 (cabecera `Authorization: Bearer <token>`); el dashboard lo pide al abrirse. Sin `ADMIN_TOKEN`
 (desarrollo local) están abiertos. El chat y `/health` siempre son públicos.
 
+Dashboard del despliegue en Render (Groq activo, `dry_run`, F1 de MASSIVE y del test fuera de distribución, logs del contenedor):
+
+![Dashboard en Render](docs/dashboard_render_1.png)
+![Dashboard en Render: modelo, mensajes, acciones y logs](docs/dashboard_render_2.png)
+
 ## 9. Docker y despliegue
 
 ```powershell
@@ -337,7 +343,8 @@ solo cuando el CI de GitHub ha pasado (`autoDeployTrigger: checksPass`). En Rend
 1. *New → Blueprint* y elegir este repositorio.
 2. Introducir `GROQ_API_KEY` cuando lo pida (el resto de variables vienen del Blueprint;
    `ADMIN_TOKEN` se genera solo y se consulta en *Environment*).
-3. Esperar al primer despliegue y abrir la URL `https://<servicio>.onrender.com`.
+3. Esperar al primer despliegue y abrir la URL. Este proyecto está desplegado en
+   <https://my-assistant-gcxk.onrender.com>.
 
 En el despliegue público `EXECUTION_MODE` es siempre `dry_run`: nadie puede enviar correos desde
 tu cuenta. El plan gratuito se duerme tras 15 min sin uso (el primer acceso tarda ~1 min) y su
