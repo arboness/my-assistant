@@ -65,6 +65,15 @@ class ActionExpiredError(KeyError):
     """La acción existía pero caducó antes de que el usuario la resolviera."""
 
 
+def _percentile(values: list[float], pct: float) -> float:
+    """Percentil por el método del rango más cercano (0 si no hay valores)."""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    idx = max(0, min(len(ordered) - 1, round(pct / 100 * len(ordered) + 0.5) - 1))
+    return round(float(ordered[idx]), 1)
+
+
 def _utcnow() -> datetime:
     """Hora actual en UTC (reloj por defecto del repositorio)."""
     return datetime.now(UTC)
@@ -287,6 +296,66 @@ class Repository:
         with self._lock:
             rows = self._conn.execute(query, params).fetchall()
         return [self._action_dict(r) for r in rows]
+
+    def stats(self, days: int = 14) -> dict:
+        """Métricas agregadas de uso para el dashboard de monitorización.
+
+        Args:
+            days: Días hacia atrás de la serie temporal de mensajes.
+
+        Returns:
+            Diccionario con totales, reparto de tareas, latencias, fallback, discrepancias
+            sklearn ↔ LLM, estados de las acciones y mensajes por día.
+        """
+        since = (self.clock() - timedelta(days=days - 1)).date().isoformat()
+        with self._lock:
+            q = self._conn.execute
+            total = q("SELECT COUNT(*) FROM interactions").fetchone()[0]
+            by_intent = dict(q("SELECT intent, COUNT(*) FROM interactions GROUP BY intent").fetchall())
+            by_source = dict(q("SELECT intent_source, COUNT(*) FROM interactions GROUP BY intent_source").fetchall())
+            fallback = q("SELECT COUNT(*) FROM interactions WHERE fallback = 1").fetchone()[0]
+            llm_rows = q("SELECT COUNT(*) FROM interactions WHERE intent_source != 'sklearn'").fetchone()[0]
+            disagreements = q(
+                "SELECT COUNT(*) FROM interactions WHERE intent_source != 'sklearn' AND intent != sklearn_intent"
+            ).fetchone()[0]
+            latencies = [r[0] for r in q("SELECT latency_ms FROM interactions ORDER BY id DESC LIMIT 1000")]
+            per_day = dict(
+                q(
+                    "SELECT substr(created_at, 1, 10) AS day, COUNT(*) FROM interactions"
+                    " WHERE substr(created_at, 1, 10) >= ? GROUP BY day",
+                    (since,),
+                ).fetchall()
+            )
+            by_status = dict(q("SELECT status, COUNT(*) FROM actions GROUP BY status").fetchall())
+            by_execution = dict(
+                q(
+                    "SELECT execution_status, COUNT(*) FROM actions"
+                    " WHERE execution_status IS NOT NULL GROUP BY execution_status"
+                ).fetchall()
+            )
+        resolved = sum(by_status.get(s, 0) for s in (CONFIRMED, CANCELLED, EXPIRED))
+        start = self.clock().date() - timedelta(days=days - 1)
+        day_keys = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+        series = [{"day": d, "count": per_day.get(d, 0)} for d in day_keys]
+        return {
+            "interactions": {
+                "total": total,
+                "by_intent": by_intent,
+                "by_source": by_source,
+                "fallback": fallback,
+                "fallback_rate": round(fallback / total, 4) if total else 0.0,
+                "llm_decisions": llm_rows,
+                "disagreements": disagreements,
+                "disagreement_rate": round(disagreements / llm_rows, 4) if llm_rows else 0.0,
+                "latency_ms": {"p50": _percentile(latencies, 50), "p95": _percentile(latencies, 95)},
+                "per_day": series,
+            },
+            "actions": {
+                "by_status": by_status,
+                "by_execution": by_execution,
+                "confirmation_rate": round(by_status.get(CONFIRMED, 0) / resolved, 4) if resolved else 0.0,
+            },
+        }
 
     def labeled_examples(self) -> list[dict]:
         """Frases cuya tarea confirmó una persona (para reentrenar el modelo).

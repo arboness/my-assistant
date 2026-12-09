@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hmac
+import json
 import logging
-from datetime import timedelta
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -24,12 +27,39 @@ from my_assistant.config import Settings, get_settings
 from my_assistant.contacts import ContactBook
 from my_assistant.executors import CalendarExecutor, EmailExecutor, Executors, WhatsAppExecutor
 from my_assistant.labels import ACTIONABLE, CREATE_EVENT
-from my_assistant.logging_conf import setup_logging
+from my_assistant.logging_conf import recent_logs, setup_logging
 from my_assistant.model.predict import IntentClassifier
 from my_assistant.storage import ActionExpiredError, Repository
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).parent / "static"
+VERSION = "0.3.0"
+
+
+def _read_json(path: Path) -> dict | None:
+    """Lee un JSON si existe (``None`` si no existe o está corrupto)."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _model_summary(metrics: dict | None, threshold: float) -> dict | None:
+    """Resume ``metrics.json`` para el dashboard (métricas globales y F1 por clase)."""
+    if not metrics:
+        return None
+    report = metrics.get("test", {}).get("report", {})
+    return {
+        "trained_at": metrics.get("trained_at"),
+        "best_C": metrics.get("best_C"),
+        "sizes": metrics.get("sizes"),
+        "threshold": threshold,
+        "test_accuracy": metrics.get("test", {}).get("accuracy"),
+        "test_f1_macro": metrics.get("test", {}).get("f1_macro"),
+        "f1_per_class": {
+            k: round(v["f1-score"], 4) for k, v in report.items() if isinstance(v, dict) and k in ACTIONABLE | {"other"}
+        },
+    }
 
 
 def build_executors(settings: Settings) -> Executors:
@@ -98,9 +128,26 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
     setup_logging(settings.log_level, settings.log_dir)
     svc = service or build_service(settings)
 
+    started = time.monotonic()
+
+    def require_admin(
+        authorization: str | None = Header(None), token: str | None = Query(None, include_in_schema=False)
+    ) -> None:
+        """Protege los datos de operación si ``ADMIN_TOKEN`` está definido (obligatorio en un despliegue público).
+
+        Acepta ``Authorization: Bearer <token>`` o ``?token=<token>``.
+        """
+        if not settings.admin_token:
+            return
+        given = (authorization or "").removeprefix("Bearer ").strip() or (token or "")
+        if not hmac.compare_digest(given.encode(), settings.admin_token.encode()):
+            raise HTTPException(status_code=401, detail="Token de administración incorrecto o ausente")
+
+    admin = [Depends(require_admin)]
+
     app = FastAPI(
         title="My Assistant",
-        version="0.2.0",
+        version=VERSION,
         description="Asistente que propone enviar correos, crear eventos y mandar WhatsApps (sklearn + Groq).",
     )
     app.state.service = svc
@@ -111,10 +158,21 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
         """Sirve la página del chat."""
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/dashboard", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        """Sirve el dashboard de monitorización (los datos se piden a /api/metrics y /api/logs)."""
+        return FileResponse(STATIC_DIR / "dashboard.html")
+
     @app.get("/health")
     def health() -> dict:
         """Comprobación de vida; indica el proveedor de IA activo."""
-        return {"status": "ok", "provider": svc.ai_client.name, "execution_mode": svc.executors.mode}
+        return {
+            "status": "ok",
+            "version": VERSION,
+            "provider": svc.ai_client.name,
+            "execution_mode": svc.executors.mode,
+            "uptime_s": round(time.monotonic() - started),
+        }
 
     @app.post("/api/predict", response_model=PredictResponse)
     def predict(req: TextRequest) -> PredictResponse:
@@ -162,13 +220,46 @@ def create_app(service: AssistantService | None = None, settings: Settings | Non
             raise HTTPException(
                 status_code=422,
                 detail={"message": str(exc), "missing": exc.missing, "warnings": exc.warnings},
-            )
-        except ActionExpiredError:
-            raise HTTPException(status_code=410, detail="La acción ha caducado; vuelve a pedirla")
-        except KeyError:
-            raise HTTPException(status_code=404, detail="Acción no encontrada o ya resuelta")
+            ) from exc
+        except ActionExpiredError as exc:
+            raise HTTPException(status_code=410, detail="La acción ha caducado; vuelve a pedirla") from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Acción no encontrada o ya resuelta") from exc
 
-    @app.get("/api/actions")
+    @app.get("/api/metrics", dependencies=admin)
+    def metrics(days: int = Query(14, ge=1, le=90)) -> dict:
+        """Métricas de operación: servicio, modelo, evaluación con frases reales y uso."""
+        svc.repository.expire_pending()
+        return {
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "service": {
+                "status": "ok",
+                "version": VERSION,
+                "provider": svc.ai_client.name,
+                "ai_model": settings.ai_model or None,
+                "execution_mode": svc.executors.mode,
+                "uptime_s": round(time.monotonic() - started),
+                "contacts": len(svc.contacts),
+            },
+            "model": _model_summary(_read_json(settings.metrics_path), svc.classifier.threshold),
+            "real_eval": _read_json(settings.real_metrics_path),
+            "usage": svc.repository.stats(days=days),
+        }
+
+    @app.get("/api/logs", dependencies=admin)
+    def logs(
+        limit: int = Query(100, ge=1, le=500),
+        level: str = Query("INFO", pattern="^(DEBUG|INFO|WARNING|ERROR)$"),
+    ) -> list[dict]:
+        """Últimos registros de log de la aplicación (del más reciente al más antiguo)."""
+        return recent_logs(limit=limit, level=level)
+
+    @app.get("/api/interactions", dependencies=admin)
+    def interactions(limit: int = Query(50, ge=1, le=500)) -> list[dict]:
+        """Últimos mensajes procesados con la tarea de sklearn, la final y la latencia."""
+        return svc.repository.list_interactions(limit=limit)
+
+    @app.get("/api/actions", dependencies=admin)
     def actions(
         status: str | None = Query(None, pattern="^(pending|confirmed|cancelled|expired)$"),
         limit: int = Query(50, ge=1, le=500),

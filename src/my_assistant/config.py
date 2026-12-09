@@ -84,6 +84,17 @@ class Settings:
     smtp_password: str = field(default_factory=lambda: os.getenv("SMTP_PASSWORD") or "", repr=False)
     smtp_from: str = field(default_factory=lambda: os.getenv("SMTP_FROM") or "")
 
+    # Evaluación con frases reales (data/real/real_test.csv -> reports/real_metrics.json)
+    real_test_path: Path = field(
+        default_factory=lambda: _path_env("REAL_TEST_PATH", PROJECT_ROOT / "data" / "real" / "real_test.csv")
+    )
+    real_metrics_path: Path = field(
+        default_factory=lambda: _path_env("REAL_METRICS_PATH", PROJECT_ROOT / "reports" / "real_metrics.json")
+    )
+
+    # Token para el dashboard y los datos de operación; vacío = sin protección (solo en local)
+    admin_token: str = field(default_factory=lambda: os.getenv("ADMIN_TOKEN") or "", repr=False)
+
     # Logs
     log_level: str = field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").upper())
     log_dir: Path = field(default_factory=lambda: _path_env("LOG_DIR", PROJECT_ROOT / "logs"))
