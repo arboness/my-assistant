@@ -52,6 +52,9 @@ def test_evaluate_real_sklearn_only(tiny_pipeline, tmp_path):
     assert len(result["confusion"]["matrix"]) == len(result["confusion"]["labels"])
     assert all(e["label"] != e["predicted"] for e in result["errors"])
     assert "ai" not in result
+    assert set(result["by_author"]) == {"RA", "AB"}
+    assert result["by_author"]["RA"]["n"] == 3
+    assert set(result["by_author"]["AB"]["recall_per_class"]) == {"send_email", "create_event"}
     json.dumps(result)  # serializable
 
 
@@ -71,6 +74,7 @@ def test_evaluate_real_with_ai(tiny_pipeline, tmp_path):
     result = evaluate_real(IntentClassifier(tiny_pipeline, threshold=0.0), df, ai_client=llm)
     assert result["ai"]["provider"] == "groq"
     assert result["ai"]["f1_macro"] == 1.0
+    assert all(a["accuracy"] == 1.0 for a in result["ai"]["by_author"].values())
 
 
 def test_build_retrain_dataset_dedupes_and_excludes_real_test():

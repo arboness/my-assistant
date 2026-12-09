@@ -98,7 +98,8 @@ def cmd_evaluate(args: argparse.Namespace, settings: Settings) -> int:
         Código de salida (0 si todo va bien, 1 si el test real está vacío o no es válido).
     """
     result = _evaluate_real(settings, with_ai=args.with_ai)
-    summary = {k: result[k] for k in ("n", "support", "accuracy", "f1_macro", "f1_per_class")}
+    keys = ("n", "support", "accuracy", "f1_macro", "f1_per_class", "by_author")
+    summary = {k: result[k] for k in keys if k in result}
     if "ai" in result:
         summary["ai"] = {k: result["ai"][k] for k in ("provider", "accuracy", "f1_macro", "f1_per_class")}
     print(json.dumps(summary, indent=2, ensure_ascii=False))

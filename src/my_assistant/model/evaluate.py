@@ -72,6 +72,24 @@ def _scores(y_true: list[str], y_pred: list[str]) -> dict:
     }
 
 
+def _by_author(authors: list[str], y_true: list[str], y_pred: list[str]) -> dict:
+    """Accuracy y recall por clase para cada autor (p. ej. frases escritas a mano frente a generadas)."""
+    out = {}
+    for author in sorted(set(authors)):
+        idx = [i for i, a in enumerate(authors) if a == author]
+        t, p = [y_true[i] for i in idx], [y_pred[i] for i in idx]
+        out[author] = {
+            "n": len(idx),
+            "accuracy": round(sum(a == b for a, b in zip(t, p, strict=True)) / len(idx), 4),
+            "recall_per_class": {
+                label: round(sum(a == b == label for a, b in zip(t, p, strict=True)) / t.count(label), 4)
+                for label in LABELS
+                if label in t
+            },
+        }
+    return out
+
+
 def evaluate_real(
     classifier: IntentClassifier, df: pd.DataFrame, ai_client: AIClient | None = None, max_errors: int = 30
 ) -> dict:
@@ -79,7 +97,7 @@ def evaluate_real(
 
     Args:
         classifier: Modelo sklearn con su umbral de confianza.
-        df: Frases reales (``load_real``).
+        df: Frases del test (``load_real``); si tiene columna ``author`` se desglosa por autor.
         ai_client: Si se da, también se mide la tarea que decide el LLM (llama a la API una vez por frase).
         max_errors: Número máximo de fallos de sklearn que se guardan como ejemplo.
 
@@ -100,10 +118,15 @@ def evaluate_real(
             if y != p.label
         ][:max_errors],
     }
+    authors = df["author"].tolist() if "author" in df.columns else None
+    if authors:
+        result["by_author"] = _by_author(authors, y_true, y_pred)
     if ai_client is not None:
         ai_pred = [ai_client.analyze(t, p.label).intent for t, p in zip(texts, preds, strict=True)]
         result["ai"] = {"provider": ai_client.name, **_scores(y_true, ai_pred)}
-    logger.info("Frases reales (n=%d): sklearn f1_macro=%.4f", result["n"], result["f1_macro"])
+        if authors:
+            result["ai"]["by_author"] = _by_author(authors, y_true, ai_pred)
+    logger.info("Test fuera de distribución (n=%d): sklearn f1_macro=%.4f", result["n"], result["f1_macro"])
     return result
 
 
