@@ -144,7 +144,7 @@ def build_dataset(raw: pd.DataFrame, n_synthetic: int = 600, seed: int = 42) -> 
     df = raw.copy()
     df["utt"] = df["utt"].astype(str).str.strip().str.lower()
     df = df[df["utt"] != ""]
-    df["label"] = [map_label(i, u) for i, u in zip(df["intent"], df["utt"])]
+    df["label"] = [map_label(i, u) for i, u in zip(df["intent"], df["utt"], strict=True)]
     df["source"] = "massive"
     df = df[COLUMNS]
     synthetic = generate_whatsapp_examples(n_synthetic, seed)

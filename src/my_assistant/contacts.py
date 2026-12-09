@@ -77,7 +77,7 @@ class ContactBook:
                 self._index.setdefault(key, c)
 
     @classmethod
-    def load(cls, path: Path, fallback: Path | None = None) -> "ContactBook":
+    def load(cls, path: Path, fallback: Path | None = None) -> ContactBook:
         """Carga la agenda de un JSON; si no existe, usa ``fallback`` o una agenda vacía.
 
         Args:

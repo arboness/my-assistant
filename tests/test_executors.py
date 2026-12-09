@@ -134,7 +134,8 @@ def test_ics_timed_event_in_utc():
 
 
 def test_ics_all_day_event():
-    ics = build_ics("abc", {"title": "Vacaciones", "date": "2026-12-24", "time": ""}, "Europe/Madrid", timedelta(hours=1))
+    event = {"title": "Vacaciones", "date": "2026-12-24", "time": ""}
+    ics = build_ics("abc", event, "Europe/Madrid", timedelta(hours=1))
     assert "DTSTART;VALUE=DATE:20261224" in ics
     assert "DTEND;VALUE=DATE:20261225" in ics
 

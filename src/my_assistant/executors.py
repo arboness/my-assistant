@@ -175,7 +175,9 @@ def _ics_fold(line: str) -> str:
     return "\r\n".join(out)
 
 
-def _event_bounds(fields: dict[str, str], tz: str, duration: timedelta) -> tuple[datetime, datetime] | tuple[date, date]:
+def _event_bounds(
+    fields: dict[str, str], tz: str, duration: timedelta
+) -> tuple[datetime, datetime] | tuple[date, date]:
     """Inicio y fin del evento: ``datetime`` con zona si hay hora, ``date`` si es de día completo."""
     day = date.fromisoformat(fields["date"])
     if not fields.get("time"):
@@ -273,7 +275,8 @@ class CalendarExecutor:
             {"label": "Descargar .ics", "url": f"/api/actions/{action_id}/calendar.ics"},
         ]
         logger.info("Evento %s listo: %s %s %s", action_id, fields.get("title"), fields.get("date"), fields.get("time"))
-        return ExecutionResult(READY, f"Evento «{fields.get('title') or 'Evento'}» listo: añádelo a tu calendario.", links)
+        title = fields.get("title") or "Evento"
+        return ExecutionResult(READY, f"Evento «{title}» listo: añádelo a tu calendario.", links)
 
     def ics(self, action_id: str, fields: dict[str, str]) -> str:
         """Contenido del ``.ics`` de una acción."""
@@ -325,7 +328,7 @@ class Executors:
         self._by_intent: dict[str, Executor] = {SEND_EMAIL: email, CREATE_EVENT: calendar, SEND_WHATSAPP: whatsapp}
 
     @classmethod
-    def dry_run(cls, timezone: str = "Europe/Madrid") -> "Executors":
+    def dry_run(cls, timezone: str = "Europe/Madrid") -> Executors:
         """Ejecutores sin envíos reales (por defecto en tests y CI)."""
         return cls(EmailExecutor(live=False), CalendarExecutor(timezone), WhatsAppExecutor())
 

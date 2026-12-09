@@ -43,7 +43,7 @@ class IntentClassifier:
         self.threshold = threshold
 
     @classmethod
-    def load(cls, path: Path, threshold: float = 0.5) -> "IntentClassifier":
+    def load(cls, path: Path, threshold: float = 0.5) -> IntentClassifier:
         """Carga un modelo guardado con ``joblib``.
 
         Args:
@@ -74,7 +74,7 @@ class IntentClassifier:
         if not text:
             return {OTHER: 1.0}
         proba = self.pipeline.predict_proba([text])[0]
-        pairs = sorted(zip(self.pipeline.classes_, proba), key=lambda p: -p[1])
+        pairs = sorted(zip(self.pipeline.classes_, proba, strict=True), key=lambda p: -p[1])
         return {str(label): round(float(p), 4) for label, p in pairs}
 
     def predict(self, text: str) -> IntentPrediction:
