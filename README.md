@@ -82,9 +82,10 @@ my-assistant/
 │   ├── assistant/fields.py   # validación de fechas, horas, emails y teléfonos
 │   ├── contacts.py           # agenda de contactos
 │   ├── executors.py          # ejecución: SMTP, .ics + Google Calendar, wa.me
-│   ├── storage/repository.py # SQLite: interacciones y acciones
-│   └── api/              # FastAPI + chat web (static/index.html)
+│   ├── storage/repository.py # SQLite: interacciones, acciones y métricas agregadas
+│   └── api/              # FastAPI + chat (static/index.html) + dashboard (static/dashboard.html)
 ├── tests/                # pytest (unitarios + integración marcada)
+├── Dockerfile · docker-compose.yml · render.yaml   # empaquetado y despliegue
 └── .github/workflows/    # CI (GitHub Actions)
 ```
 
@@ -188,6 +189,7 @@ Documentación interactiva (OpenAPI) en `http://127.0.0.1:8000/docs`. Contrato p
 | `POST` | `/api/chat` | Lo mismo que `analyze` y, si es accionable, crea una acción pendiente (`action_id`) |
 | `POST` | `/api/confirm` | Confirma (con `fields` corregidos opcionales) o cancela. 422 si faltan campos obligatorios, 410 si caducó, 404 si no existe |
 | `GET` | `/api/actions` | Historial de acciones (con el resultado de su ejecución), filtrable por `status` |
+| `GET` | `/api/metrics` · `/api/interactions` · `/api/logs` | Datos del dashboard (protegidos con `ADMIN_TOKEN` si está definido) |
 | `GET` | `/api/actions/{id}/calendar.ics` | Descarga el evento de una acción confirmada como `.ics` |
 
 ```powershell
@@ -237,7 +239,48 @@ SMTP_PASSWORD=contraseña_de_aplicación   # https://myaccount.google.com/apppas
 Si falla el envío (credenciales, red), la acción queda como `failed`, la API no se cae y se
 ofrece el `mailto:` como alternativa. La contraseña nunca se escribe en los logs.
 
-## 8. Tests
+## 8. Dashboard de monitorización
+
+`http://127.0.0.1:8000/dashboard` (enlace «Monitorización →» en el chat). Es una página
+HTML + JavaScript sin dependencias externas que **consume el backend real** cada 10 segundos:
+
+| Bloque | Fuente | Qué muestra |
+| --- | --- | --- |
+| Estado | `GET /api/metrics` → `service` | Salud, versión, proveedor y modelo de IA, modo de ejecución, tiempo en marcha |
+| KPIs | `usage` (SQLite) | Mensajes, tasa de confirmación, latencia p50/p95, % de fallback a sklearn, % de discrepancias sklearn ↔ LLM |
+| Gráficos | `usage` | Mensajes por día, tareas detectadas, estado de las acciones y resultado de su ejecución |
+| Modelo | `reports/metrics.json` y `reports/real_metrics.json` | F1 por clase en el test de MASSIVE y en las frases reales |
+| Tablas | `GET /api/interactions`, `GET /api/actions` | Últimos mensajes (resaltadas las discrepancias) y últimas acciones |
+| Logs | `GET /api/logs` | Últimos registros del servidor, filtrables por nivel (buffer en memoria) |
+
+Los mensajes y las acciones contienen datos personales, así que en un despliegue público
+`ADMIN_TOKEN` protege `/api/metrics`, `/api/logs`, `/api/interactions` y `/api/actions`
+(cabecera `Authorization: Bearer <token>`); el dashboard lo pide al abrirse. Sin `ADMIN_TOKEN`
+(desarrollo local) están abiertos. El chat y `/health` siempre son públicos.
+
+## 9. Docker y despliegue
+
+```powershell
+docker compose up --build       # http://localhost:8000 (chat) y http://localhost:8000/dashboard
+```
+
+La imagen (`python:3.13-slim` + `uv sync --locked --no-dev`) usa el modelo versionado, corre con un
+usuario sin privilegios y arranca por defecto en `AI_PROVIDER=mock` y `EXECUTION_MODE=dry_run`;
+`docker compose` lee tu `.env` si existe y guarda la base de datos en un volumen.
+
+**Render** ([`render.yaml`](render.yaml), Blueprint): construye el `Dockerfile` y despliega
+solo cuando el CI de GitHub ha pasado (`autoDeployTrigger: checksPass`). En Render:
+
+1. *New → Blueprint* y elegir este repositorio.
+2. Introducir `GROQ_API_KEY` cuando lo pida (el resto de variables vienen del Blueprint;
+   `ADMIN_TOKEN` se genera solo y se consulta en *Environment*).
+3. Esperar al primer despliegue y abrir la URL `https://<servicio>.onrender.com`.
+
+En el despliegue público `EXECUTION_MODE` es siempre `dry_run`: nadie puede enviar correos desde
+tu cuenta. El plan gratuito se duerme tras 15 min sin uso (el primer acceso tarda ~1 min) y su
+disco es efímero: la base de datos SQLite se vacía en cada despliegue.
+
+## 10. Tests
 
 ```powershell
 uv run pytest                   # todo
@@ -255,20 +298,24 @@ ejecutores (SMTP falso con STARTTLS/SSL y errores, `.ics` en UTC y de día compl
 Google Calendar y `wa.me`, migración del esquema SQLite). Ningún test hace
 llamadas de red.
 
-## 9. Integración continua
+## 11. Integración continua
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) se ejecuta en cada push a `main`/`master`
 y en cada pull request, siempre con `AI_PROVIDER=mock` y sin claves:
 
-1. **tests**: `uv sync --locked`, tests unitarios y test de integración con el modelo versionado.
-2. **pipeline**: `download → prepare → train → predict` desde cero (MASSIVE se cachea entre ejecuciones), comprueba que el F1 macro en test sea
+1. **lint**: `ruff check` (pycodestyle, pyflakes, isort, pyupgrade y bugbear).
+2. **tests**: `uv sync --locked`, tests unitarios y test de integración con el modelo versionado.
+3. **pipeline**: `download → prepare → train → predict` desde cero (MASSIVE se cachea entre ejecuciones), comprueba que el F1 macro en test sea
    ≥ 0.85, repite el test de integración con el modelo reentrenado y sube modelo + métricas
    como artefacto de la ejecución.
+4. **docker**: construye la imagen, arranca el contenedor y comprueba `/health`, `/api/analyze`
+   y `/dashboard`.
 
-## 10. Qué se amplía en el Proyecto III
+Render solo despliega cuando todos estos jobs están en verde.
+
+## 12. Trabajo futuro
 
 - Integración directa con Google Calendar API (OAuth) para crear el evento sin pasos del usuario.
-- Autenticación.
-- Docker y despliegue; ampliar el CI con lint y despliegue continuo.
-- Monitorización (latencia, distribución de intenciones, tasa de confirmación) y recogida de
-  frases reales para reentrenar.
+- Autenticación de usuarios (hoy el chat es público y el dashboard usa un token compartido).
+- Base de datos gestionada (PostgreSQL) en lugar de SQLite para no perder datos al redesplegar.
+- Alertas automáticas cuando suban la latencia o el porcentaje de fallback del LLM.
