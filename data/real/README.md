@@ -6,24 +6,30 @@ salen de las mismas plantillas; este fichero da una medida sin ese sesgo.
 
 **Este conjunto nunca se usa para entrenar**, solo para evaluar.
 
-## Origen de las frases actuales
+## Origen de las frases
 
-Las 200 frases actuales (`author=chatgpt`) **las generó ChatGPT** a partir de un prompt que pedía
+| Autor | Frases | Origen |
+| --- | --- | --- |
+| `RA` | 100 (todas `send_whatsapp`) | Escritas por mí a mano, con las grafías que uso en el móvil: was, wass, wsp, wasap, whats, whatsapp |
+| `chatgpt` | 200 | Generadas con ChatGPT (ver abajo) |
+
+Las 200 frases `author=chatgpt` **las generó ChatGPT** a partir de un prompt propio que pedía
 variedad de registro y las grafías con que se escribe WhatsApp en el móvil (wasap, wassap, watsap,
 was, wasa, wsp, wpp, guasap, «por whats»…), además de casos difíciles de `other` que mencionan
 WhatsApp sin pedir enviar nada y de correos/eventos parecidos. No son frases de usuarios reales,
 pero sí de un generador distinto e independiente de las plantillas de entrenamiento, y ninguna
 coincide con el dataset de entrenamiento.
 
-| Clase | Frases |
+| Clase (ChatGPT) | Frases |
 | --- | --- |
 | send_whatsapp | 140 |
 | other (mencionan WhatsApp) | 40 |
 | send_email | 10 |
 | create_event | 10 |
 
-Lo ideal es ir añadiendo frases escritas por personas con su propio `author` (ver abajo), para
-poder medir también por separado frases reales y generadas.
+`my-assistant evaluate` desglosa los resultados por autor (`by_author` en `reports/real_metrics.json`),
+así que se pueden comparar las frases escritas a mano con las generadas. Para ampliar el test, añade
+frases con tu propio `author`.
 
 ## Formato (`real_test.csv`)
 

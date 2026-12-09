@@ -199,3 +199,103 @@ anota que el viernes tengo que recoger a los niños,create_event,chatgpt
 mete en la agenda la cita con el fisio a las seis,create_event,chatgpt
 programa un recordatorio para comprar el regalo el miércoles,create_event,chatgpt
 añade una reunión con Laura a mi calendario para mañana,create_event,chatgpt
+Mándale un was a mi madre diciendo que llegaré tarde.,send_whatsapp,RA
+Manda un wsp a papá diciendo que ya he llegado.,send_whatsapp,RA
+Escribe a mi madre un wasap para decirle que no voy a cenar.,send_whatsapp,RA
+Mándale un whats a Juan diciéndole que hoy no iré a trabajar.,send_whatsapp,RA
+Envía un wass a María diciendo que estoy de camino.,send_whatsapp,RA
+Manda un whatsapp a mi hermano para que me llame cuando pueda.,send_whatsapp,RA
+Escríbele un was a Laura diciendo que mañana nos vemos.,send_whatsapp,RA
+Manda un wsp a mi jefe diciendo que estoy enfermo.,send_whatsapp,RA
+Envíale un wasap a mamá diciendo que llegaré a las ocho.,send_whatsapp,RA
+Manda un whats a Carlos para decirle que ya he salido.,send_whatsapp,RA
+Mándale un wass a mi padre preguntándole qué quiere para cenar.,send_whatsapp,RA
+Escribe un whatsapp a Ana diciendo que voy a llegar en diez minutos.,send_whatsapp,RA
+Manda un was a Pedro para avisarle de que no puedo ir.,send_whatsapp,RA
+Envíale un wsp a mi hermana diciendo que estoy en casa.,send_whatsapp,RA
+Escríbele un whats a Marta para quedar esta tarde.,send_whatsapp,RA
+Manda un wasap a mi madre preguntándole dónde está.,send_whatsapp,RA
+Envía un wass a David diciéndole que me espere.,send_whatsapp,RA
+Manda un whatsapp a mi novia diciendo que la echo de menos.,send_whatsapp,RA
+Escribe un was a mi compañero diciendo que mañana no trabajo.,send_whatsapp,RA
+Mándale un wsp a Luis diciendo que ya he reservado.,send_whatsapp,RA
+Manda un whats a mi madre diciendo que no voy a casa hoy.,send_whatsapp,RA
+Envíale un wasap a Javier para preguntarle si viene.,send_whatsapp,RA
+Escríbele un wass a mi padre diciendo que estoy bien.,send_whatsapp,RA
+Manda un whatsapp a mi profesor diciendo que no podré asistir.,send_whatsapp,RA
+Envía un wsp a Sara para decirle que tengo una reunión.,send_whatsapp,RA
+Manda un was a mi amigo diciendo que estoy llegando.,send_whatsapp,RA
+Escríbele un whats a mi jefe preguntando si puedo salir antes.,send_whatsapp,RA
+Envía un wass a mi hermana para que compre pan.,send_whatsapp,RA
+Mándale un wasap a Pablo diciendo que he perdido el autobús.,send_whatsapp,RA
+Manda un whatsapp a mamá para decirle que no me espere despierta.,send_whatsapp,RA
+Escríbele un wsp a Andrea preguntándole a qué hora quedamos.,send_whatsapp,RA
+Manda un was a mi padre diciendo que necesito dinero.,send_whatsapp,RA
+Envía un whats a Roberto para cancelar la cena.,send_whatsapp,RA
+Mándale un wass a Elena diciendo que mañana la llamo.,send_whatsapp,RA
+Escribe un whatsapp a mi madre diciendo que he aprobado el examen.,send_whatsapp,RA
+Manda un wasap a Miguel para preguntarle si tiene las llaves.,send_whatsapp,RA
+Envíale un wsp a mi novia diciendo que ya estoy en el aeropuerto.,send_whatsapp,RA
+Manda un whats a mi compañero para pedirle los apuntes.,send_whatsapp,RA
+Escríbele un was a Sonia diciendo que llegaré más tarde.,send_whatsapp,RA
+Manda un wass a mi hermano preguntándole si viene a comer.,send_whatsapp,RA
+Mándale un whatsapp a mi madre diciendo que voy a dormir fuera.,send_whatsapp,RA
+Envía un was a Cristina para decirle que no puedo hablar ahora.,send_whatsapp,RA
+Manda un wsp a Alberto diciendo que he cambiado de número.,send_whatsapp,RA
+Escríbele un wasap a mi padre preguntándole si ha llegado.,send_whatsapp,RA
+Manda un whats a Raúl para avisarle de que estoy abajo.,send_whatsapp,RA
+Envíale un wass a mi jefe diciendo que tengo cita médica.,send_whatsapp,RA
+Manda un whatsapp a mi amiga para felicitarla por su cumpleaños.,send_whatsapp,RA
+Escribe un wsp a Marta diciendo que me he retrasado.,send_whatsapp,RA
+Mándale un was a mi madre para decirle que compre leche.,send_whatsapp,RA
+Envía un whats a Diego preguntándole si tiene un momento.,send_whatsapp,RA
+Manda un wass a mi novia diciendo que hoy no puedo quedar.,send_whatsapp,RA
+Escríbele un whatsapp a mi padre diciendo que voy a coger el coche.,send_whatsapp,RA
+Manda un wasap a Lucía para preguntarle cómo está.,send_whatsapp,RA
+Envíale un wsp a mi jefe diciendo que ya he terminado el trabajo.,send_whatsapp,RA
+Manda un whats a mi hermano diciendo que abra la puerta.,send_whatsapp,RA
+Escribe un was a mi madre diciendo que he llegado al colegio.,send_whatsapp,RA
+Mándale un wass a Nacho preguntándole si viene mañana.,send_whatsapp,RA
+Envía un whatsapp a Paula diciendo que tengo buenas noticias.,send_whatsapp,RA
+Manda un wsp a mi padre para decirle que le llamaré luego.,send_whatsapp,RA
+Escríbele un wasap a Laura diciendo que he cambiado de planes.,send_whatsapp,RA
+Manda un whats a mi madre preguntándole si puedo llevar a un amigo a casa.,send_whatsapp,RA
+Envía un wass a Sergio para decirle que no encuentro el sitio.,send_whatsapp,RA
+Escríbele un whatsapp a mi compañero diciendo que llego cinco minutos tarde.,send_whatsapp,RA
+Manda un was a Carmen para preguntarle si está en casa.,send_whatsapp,RA
+Mándale un wsp a mi jefe diciendo que mañana puedo hacer horas extra.,send_whatsapp,RA
+Envía un wasap a mi hermana para decirle que he comprado los billetes.,send_whatsapp,RA
+Manda un whats a Pedro diciendo que no me espere para comer.,send_whatsapp,RA
+Escríbele un wass a mi madre diciendo que voy a salir con amigos.,send_whatsapp,RA
+Manda un whatsapp a Marcos para preguntarle dónde nos vemos.,send_whatsapp,RA
+Envíale un was a mi padre diciendo que el coche no arranca.,send_whatsapp,RA
+Manda un wsp a Juan diciendo que necesito hablar con él.,send_whatsapp,RA
+Escríbele un whats a mi madre para avisarle de que voy de camino.,send_whatsapp,RA
+Envía un wass a Paula diciendo que no podré ir a la fiesta.,send_whatsapp,RA
+Mándale un wasap a mi jefe preguntando cuándo cobro.,send_whatsapp,RA
+Manda un whatsapp a David para decirle que he llegado tarde.,send_whatsapp,RA
+Escríbele un was a mi hermano diciendo que recoja el paquete.,send_whatsapp,RA
+Envía un wsp a María para decirle que estoy ocupado.,send_whatsapp,RA
+Manda un whats a mi padre preguntándole qué hacemos el domingo.,send_whatsapp,RA
+Mándale un wass a Elena diciendo que ya he hecho la transferencia.,send_whatsapp,RA
+Escribe un wasap a mi madre para decirle que voy a llegar tarde a casa.,send_whatsapp,RA
+Manda un whatsapp a mi amigo preguntándole si quiere venir al cine.,send_whatsapp,RA
+Envíale un was a Marta diciendo que me he quedado sin batería.,send_whatsapp,RA
+Escríbele un wsp a mi profesor para pedirle una tutoría.,send_whatsapp,RA
+Manda un whats a mi madre diciendo que no tengo hambre.,send_whatsapp,RA
+Envía un wass a Carlos para decirle que he aparcado.,send_whatsapp,RA
+Mándale un wasap a mi padre diciendo que mañana salgo de viaje.,send_whatsapp,RA
+Escribe un whatsapp a Laura preguntándole si ha recibido mi mensaje.,send_whatsapp,RA
+Manda un was a mi novia diciendo que estoy pensando en ella.,send_whatsapp,RA
+Envíale un wsp a Rubén diciendo que no voy a poder llegar.,send_whatsapp,RA
+Manda un whats a mi hermana para pedirle que me llame.,send_whatsapp,RA
+Mándale un wass a mamá diciendo que he llegado sano y salvo.,send_whatsapp,RA
+Envía un whatsapp a mi jefe para avisarle de que estoy de vacaciones.,send_whatsapp,RA
+Escribe un wasap a Juan preguntando si sigue en pie lo de esta noche.,send_whatsapp,RA
+Manda un wsp a mi padre diciendo que necesito que me recoja.,send_whatsapp,RA
+Envíale un whats a Lucía para decirle que ya he comprado las entradas.,send_whatsapp,RA
+Manda un was a mi madre diciendo que mañana como en casa.,send_whatsapp,RA
+Escríbele un wass a Pablo para decirle que he cambiado la hora.,send_whatsapp,RA
+Envía un whatsapp a mi hermano preguntándole dónde ha dejado las llaves.,send_whatsapp,RA
+Manda un wasap a Sara diciendo que me ha surgido un imprevisto.,send_whatsapp,RA
+Mándale un whats a Juan diciendo que hoy no iré a trabajar.,send_whatsapp,RA
